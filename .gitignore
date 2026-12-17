@@ -1,5 +1,5 @@
 
-# Environment variables
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
@@ -10,11 +10,16 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 
 # Node
 node_modules/
 dist/
 build/
+.vite/
 
 # IDE
 .vscode/
@@ -23,6 +28,7 @@ build/
 # Operating system
 .DS_Store
 Thumbs.db
+desktop.ini
 
 # Logs
 *.log
@@ -31,3 +37,7 @@ Thumbs.db
 chroma_db/
 uploads/
 storage/
+
+# Temporary files
+*.tmp
+*.bak

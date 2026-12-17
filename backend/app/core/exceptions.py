@@ -1,0 +1,233 @@
+"""Centralized application exceptions and FastAPI exception handlers."""
+
+from typing import Any
+
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.core.logging import get_logger
+
+logger = get_logger(__name__)
+
+
+class AppException(Exception):
+    """Base application exception with structured HTTP error metadata."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int = status.HTTP_500_INTERNAL_SERVER_ERROR,
+        error_code: str = "APPLICATION_ERROR",
+        headers: dict[str, str] | None = None,
+        details: Any = None,
+    ) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+        self.error_code = error_code
+        self.headers = headers
+        self.details = details
+
+
+class AuthenticationError(AppException):
+    """Raised when authentication fails or credentials are missing/invalid."""
+
+    def __init__(self, message: str = "Authentication failed.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            error_code="AUTHENTICATION_ERROR",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
+class AuthorizationError(AppException):
+    """Raised when an authenticated user lacks permission for an action."""
+
+    def __init__(self, message: str = "You do not have permission to perform this action.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_403_FORBIDDEN,
+            error_code="AUTHORIZATION_ERROR",
+        )
+
+
+class ResourceNotFoundError(AppException):
+    """Raised when a requested resource cannot be found."""
+
+    def __init__(self, message: str = "Requested resource was not found.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_404_NOT_FOUND,
+            error_code="RESOURCE_NOT_FOUND",
+        )
+
+
+class ConflictError(AppException):
+    """Raised when a resource conflicts with an existing record."""
+
+    def __init__(self, message: str = "Resource already exists.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_409_CONFLICT,
+            error_code="CONFLICT_ERROR",
+        )
+
+
+class DatabaseError(AppException):
+    """Raised when a database operation or connectivity check fails."""
+
+    def __init__(self, message: str = "Database service is currently unavailable.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            error_code="DATABASE_ERROR",
+        )
+
+
+def _build_error_payload(
+    *,
+    code: str,
+    message: str,
+    details: Any = None,
+) -> dict[str, Any]:
+    """Construct a consistent JSON error payload."""
+    error_body: dict[str, Any] = {
+        "code": code,
+        "message": message,
+    }
+    if details is not None:
+        error_body["details"] = details
+    return {"error": error_body}
+
+
+async def app_exception_handler(request: Request, exc: AppException) -> JSONResponse:
+    """Handle domain and infrastructure AppException instances."""
+    logger.warning(
+        "Application error on %s %s: code=%s status=%s",
+        request.method,
+        request.url.path,
+        exc.error_code,
+        exc.status_code,
+    )
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=_build_error_payload(
+            code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        ),
+        headers=exc.headers,
+    )
+
+
+async def validation_exception_handler(
+    request: Request,
+    exc: RequestValidationError,
+) -> JSONResponse:
+    """Handle FastAPI request validation errors without leaking raw input values."""
+    sanitized_errors = [
+        {
+            "location": [str(part) for part in err.get("loc", ())],
+            "message": err.get("msg", "Invalid value."),
+            "type": err.get("type", "validation_error"),
+        }
+        for err in exc.errors()
+    ]
+    logger.warning(
+        "Validation error on %s %s (%d field error(s))",
+        request.method,
+        request.url.path,
+        len(sanitized_errors),
+    )
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content=_build_error_payload(
+            code="VALIDATION_ERROR",
+            message="Request validation failed.",
+            details=sanitized_errors,
+        ),
+    )
+
+
+async def http_exception_handler(
+    request: Request,
+    exc: StarletteHTTPException,
+) -> JSONResponse:
+    """Handle Starlette/FastAPI HTTPException instances consistently."""
+    logger.warning(
+        "HTTP error on %s %s: status=%s",
+        request.method,
+        request.url.path,
+        exc.status_code,
+    )
+    message = exc.detail if isinstance(exc.detail, str) else "HTTP request error."
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=_build_error_payload(
+            code=f"HTTP_{exc.status_code}",
+            message=message,
+        ),
+        headers=exc.headers,
+    )
+
+
+async def sqlalchemy_exception_handler(
+    request: Request,
+    exc: SQLAlchemyError,
+) -> JSONResponse:
+    """Handle unhandled SQLAlchemy errors without exposing database internals."""
+    logger.error(
+        "Database error on %s %s: %s",
+        request.method,
+        request.url.path,
+        exc.__class__.__name__,
+    )
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content=_build_error_payload(
+            code="DATABASE_ERROR",
+            message="A database error occurred. Please try again later.",
+        ),
+    )
+
+
+async def unhandled_exception_handler(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
+    """Handle unexpected server errors safely without returning stack traces."""
+    logger.exception(
+        "Unhandled exception on %s %s",
+        request.method,
+        request.url.path,
+    )
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content=_build_error_payload(
+            code="INTERNAL_SERVER_ERROR",
+            message="An unexpected internal server error occurred.",
+        ),
+    )
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    """Register all centralized exception handlers on the FastAPI application."""
+    app.add_exception_handler(AppException, app_exception_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(
+        RequestValidationError,
+        validation_exception_handler,  # type: ignore[arg-type]
+    )
+    app.add_exception_handler(
+        StarletteHTTPException,
+        http_exception_handler,  # type: ignore[arg-type]
+    )
+    app.add_exception_handler(
+        SQLAlchemyError,
+        sqlalchemy_exception_handler,  # type: ignore[arg-type]
+    )
+    app.add_exception_handler(Exception, unhandled_exception_handler)

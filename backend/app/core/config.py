@@ -1,0 +1,131 @@
+"""Application configuration using Pydantic Settings."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated, Any, Literal
+from urllib.parse import urlparse
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+ENV_FILE_PATH = BACKEND_DIR / ".env"
+
+
+class Settings(BaseSettings):
+    """Centralized application settings loaded from environment variables."""
+
+    model_config = SettingsConfigDict(
+        env_file=ENV_FILE_PATH,
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore",
+    )
+
+    # Application
+    APP_NAME: str = "Multimodal RAG Document Analyser"
+    APP_ENV: Literal["development", "staging", "production", "test"] = "development"
+    DEBUG: bool = False
+
+    # API
+    API_V1_PREFIX: str = "/api/v1"
+    API_VERSION: str = "0.1.0"
+
+    # Database
+    DATABASE_URL: str = Field(..., description="SQLAlchemy PostgreSQL connection URL.")
+
+    # Authentication Foundation (used in Stage 1.4)
+    JWT_SECRET_KEY: SecretStr = Field(..., description="Secret key used to sign JWT tokens.")
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=15, gt=0)
+    REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7, gt=0)
+
+    # CORS
+    FRONTEND_ORIGINS: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:5173"],
+    )
+
+    # Cookies & CSRF
+    COOKIE_SECURE: bool = False
+    COOKIE_HTTP_ONLY: bool = True
+    COOKIE_SAME_SITE: Literal["lax", "strict", "none"] = "lax"
+    AUTH_COOKIE_NAME: str = "refresh_token"
+    AUTH_COOKIE_PATH: str = "/api/v1/auth"
+    AUTH_COOKIE_DOMAIN: str | None = None
+    CSRF_ORIGIN_VALIDATION: bool = True
+
+    # Logging
+    LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+
+    @field_validator("API_V1_PREFIX")
+    @classmethod
+    def validate_api_prefix(cls, value: str) -> str:
+        """Ensure API prefix starts with a slash and has no trailing slash."""
+        cleaned = value.strip()
+        if not cleaned.startswith("/"):
+            raise ValueError("API_V1_PREFIX must start with '/'.")
+        return cleaned.rstrip("/") or "/"
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def validate_database_url(cls, value: str) -> str:
+        """Ensure DATABASE_URL is a valid PostgreSQL connection string."""
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("DATABASE_URL must not be empty.")
+        parsed = urlparse(cleaned)
+        if not parsed.scheme.startswith("postgresql"):
+            raise ValueError(
+                "DATABASE_URL must use a PostgreSQL scheme (e.g., postgresql+psycopg)."
+            )
+        if not parsed.hostname or not parsed.path or parsed.path == "/":
+            raise ValueError("DATABASE_URL must include a hostname and database name.")
+        return cleaned
+
+    @field_validator("JWT_SECRET_KEY")
+    @classmethod
+    def validate_jwt_secret_key(cls, value: SecretStr) -> SecretStr:
+        """Ensure JWT_SECRET_KEY is non-empty and meets minimum length."""
+        secret = value.get_secret_value().strip()
+        if len(secret) < 16:
+            raise ValueError("JWT_SECRET_KEY must be at least 16 characters long.")
+        return SecretStr(secret)
+
+    @field_validator("FRONTEND_ORIGINS", mode="before")
+    @classmethod
+    def parse_frontend_origins(cls, value: Any) -> list[str]:
+        """Parse comma-separated origins or list into validated HTTP(S) origin strings."""
+        if isinstance(value, str):
+            raw_items = [item.strip() for item in value.split(",") if item.strip()]
+        elif isinstance(value, list):
+            raw_items = [str(item).strip() for item in value if str(item).strip()]
+        else:
+            raise ValueError(
+                "FRONTEND_ORIGINS must be a comma-separated string or list of origins."
+            )
+
+        validated: list[str] = []
+        for origin in raw_items:
+            parsed = urlparse(origin)
+            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+                raise ValueError(f"Invalid CORS origin: {origin!r}")
+            if parsed.path not in {"", "/"} or parsed.query or parsed.fragment:
+                raise ValueError(
+                    f"CORS origin must not include path, query, or fragment: {origin!r}"
+                )
+            validated.append(f"{parsed.scheme}://{parsed.netloc}")
+        return validated
+
+    @field_validator("LOG_LEVEL", mode="before")
+    @classmethod
+    def normalize_log_level(cls, value: Any) -> str:
+        """Normalize log level string to uppercase."""
+        if isinstance(value, str):
+            return value.strip().upper()
+        return value
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached application settings instance."""
+    return Settings()
