@@ -1,36 +1,16 @@
-import { useState } from 'react'
-import { FileText, LogOut, ShieldCheck, User as UserIcon } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { ArrowRight, Files, FolderKanban, ShieldCheck, User as UserIcon } from 'lucide-react'
+import { Link } from 'react-router-dom'
 
 import { BackendHealthCard } from '@/components/common/BackendHealthCard'
-import { ErrorMessage } from '@/components/common/ErrorMessage'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAuth } from '@/context/AuthContext'
-import type { ApiError } from '@/types/api'
+import { useWorkspaces } from '@/context/WorkspaceContext'
 
 export function DashboardPage() {
-  const { user, logout } = useAuth()
-  const navigate = useNavigate()
-  const [isLoggingOut, setIsLoggingOut] = useState(false)
-  const [logoutError, setLogoutError] = useState<string | null>(null)
-
-  async function handleLogout() {
-    if (isLoggingOut) return
-    setIsLoggingOut(true)
-    setLogoutError(null)
-    try {
-      await logout()
-      navigate('/login', { replace: true })
-    } catch (error) {
-      const apiError = error as ApiError
-      setLogoutError(apiError.message || 'Logout encountered a server error.')
-      navigate('/login', { replace: true })
-    } finally {
-      setIsLoggingOut(false)
-    }
-  }
+  const { user } = useAuth()
+  const { workspaces, selectedWorkspace, isLoading: isWorkspacesLoading } = useWorkspaces()
 
   return (
     <div className="space-y-6">
@@ -41,19 +21,48 @@ export function DashboardPage() {
             Welcome, {user?.full_name ?? 'User'}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Multimodal RAG Based Document Analyser — Authenticated Dashboard
+            Multimodal RAG Based Document Analyser — Workspace &amp; Document Dashboard
           </p>
         </div>
 
-        <Button variant="outline" onClick={handleLogout} disabled={isLoggingOut}>
-          <LogOut className="h-4 w-4" aria-hidden="true" />
-          <span>{isLoggingOut ? 'Signing out...' : 'Logout'}</span>
-        </Button>
+        <Link to="/documents">
+          <Button>
+            <Files className="h-4 w-4" aria-hidden="true" />
+            <span>Open Document Library</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </Link>
       </section>
 
-      {logoutError ? <ErrorMessage title="Logout notice" message={logoutError} /> : null}
-
       <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <FolderKanban className="h-4 w-4 text-primary" aria-hidden="true" />
+              <span>Active Workspace</span>
+            </CardTitle>
+            <CardDescription>
+              {isWorkspacesLoading
+                ? 'Loading your workspaces...'
+                : `${workspaces.length} workspace(s) available`}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {selectedWorkspace ? (
+              <div className="space-y-1">
+                <p className="text-base font-semibold text-foreground">{selectedWorkspace.name}</p>
+                <p className="text-sm text-muted-foreground">
+                  {selectedWorkspace.description || 'No description provided.'}
+                </p>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                No workspace selected. Use the sidebar to create or select a workspace.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -80,22 +89,6 @@ export function DashboardPage() {
                 </dd>
               </div>
             </dl>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>Document Management &amp; RAG</span>
-            </CardTitle>
-            <CardDescription>Upcoming Phases (Phase 2+)</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              Workspaces, multimodal document uploads (PDF, DOCX, XLSX, CSV, images),
-              semantic/hybrid retrieval, and grounded AI chat will be implemented in later stages.
-            </p>
           </CardContent>
         </Card>
       </div>

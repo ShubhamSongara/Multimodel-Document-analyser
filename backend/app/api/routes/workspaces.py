@@ -1,0 +1,136 @@
+"""Workspace management and workspace document metadata API routes."""
+
+import uuid
+
+from fastapi import APIRouter, Depends, Response, status
+from sqlalchemy.orm import Session
+
+from app.database.dependencies import get_db
+from app.dependencies.auth import get_current_active_user
+from app.models.user import User
+from app.schemas.document import DocumentResponse
+from app.schemas.error import ErrorEnvelope
+from app.schemas.workspace import WorkspaceCreate, WorkspaceResponse, WorkspaceUpdate
+from app.services.workspace_service import WorkspaceService
+
+router = APIRouter(prefix="/workspaces", tags=["Workspaces"])
+
+_AUTH_RESPONSES = {
+    status.HTTP_401_UNAUTHORIZED: {
+        "model": ErrorEnvelope,
+        "description": "Authentication required or access token invalid/expired.",
+    },
+    status.HTTP_403_FORBIDDEN: {
+        "model": ErrorEnvelope,
+        "description": "Authenticated user account is inactive.",
+    },
+}
+
+_ITEM_RESPONSES = {
+    **_AUTH_RESPONSES,
+    status.HTTP_404_NOT_FOUND: {
+        "model": ErrorEnvelope,
+        "description": "Workspace not found or not owned by the authenticated user.",
+    },
+}
+
+
+@router.post(
+    "",
+    response_model=WorkspaceResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new workspace",
+    responses=_AUTH_RESPONSES,
+)
+async def create_workspace(
+    payload: WorkspaceCreate,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> WorkspaceResponse:
+    """Create a workspace owned by the authenticated user."""
+    workspace = WorkspaceService(db).create_workspace(current_user.id, payload)
+    return WorkspaceResponse.model_validate(workspace)
+
+
+@router.get(
+    "",
+    response_model=list[WorkspaceResponse],
+    status_code=status.HTTP_200_OK,
+    summary="List user workspaces",
+    responses=_AUTH_RESPONSES,
+)
+async def list_workspaces(
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> list[WorkspaceResponse]:
+    """Return all workspaces owned by the authenticated user."""
+    workspaces = WorkspaceService(db).get_user_workspaces(current_user.id)
+    return [WorkspaceResponse.model_validate(ws) for ws in workspaces]
+
+
+@router.get(
+    "/{workspace_id}",
+    response_model=WorkspaceResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get workspace details",
+    responses=_ITEM_RESPONSES,
+)
+async def get_workspace(
+    workspace_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> WorkspaceResponse:
+    """Retrieve one workspace owned by the authenticated user."""
+    workspace = WorkspaceService(db).get_workspace_by_id(workspace_id, current_user.id)
+    return WorkspaceResponse.model_validate(workspace)
+
+
+@router.patch(
+    "/{workspace_id}",
+    response_model=WorkspaceResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Rename or update a workspace",
+    responses=_ITEM_RESPONSES,
+)
+async def update_workspace(
+    workspace_id: uuid.UUID,
+    payload: WorkspaceUpdate,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> WorkspaceResponse:
+    """Rename or update an owned workspace."""
+    workspace = WorkspaceService(db).update_workspace(workspace_id, current_user.id, payload)
+    return WorkspaceResponse.model_validate(workspace)
+
+
+@router.delete(
+    "/{workspace_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a workspace",
+    responses=_ITEM_RESPONSES,
+)
+async def delete_workspace(
+    workspace_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Delete an owned workspace and its cascaded dependent records."""
+    WorkspaceService(db).delete_workspace(workspace_id, current_user.id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/{workspace_id}/documents",
+    response_model=list[DocumentResponse],
+    status_code=status.HTTP_200_OK,
+    summary="List document metadata in a workspace",
+    responses=_ITEM_RESPONSES,
+)
+async def list_workspace_documents(
+    workspace_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> list[DocumentResponse]:
+    """Return document metadata records belonging to an owned workspace."""
+    documents = WorkspaceService(db).list_workspace_documents(workspace_id, current_user.id)
+    return [DocumentResponse.model_validate(doc) for doc in documents]

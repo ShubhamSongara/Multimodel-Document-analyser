@@ -3,7 +3,9 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import { useAuth } from '@/context/AuthContext'
 import { AppLayout } from '@/layouts/AppLayout'
+import { DashboardLayout } from '@/layouts/DashboardLayout'
 import { DashboardPage } from '@/pages/DashboardPage'
+import { DocumentLibraryPage } from '@/pages/DocumentLibraryPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { RegisterPage } from '@/pages/RegisterPage'
@@ -36,11 +38,17 @@ export function AppRoutes() {
           <Route path="/register" element={<RegisterPage />} />
         </Route>
 
-        <Route element={<ProtectedRoute />}>
-          <Route path="/dashboard" element={<DashboardPage />} />
-        </Route>
-
         <Route path="/status" element={<SystemStatusPage />} />
+      </Route>
+
+      <Route element={<ProtectedRoute />}>
+        <Route element={<DashboardLayout />}>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/documents" element={<DocumentLibraryPage />} />
+        </Route>
+      </Route>
+
+      <Route element={<AppLayout />}>
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

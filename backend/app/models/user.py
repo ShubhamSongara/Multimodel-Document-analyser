@@ -12,6 +12,7 @@ from app.database.base import Base
 
 if TYPE_CHECKING:
     from app.models.refresh_token import RefreshToken
+    from app.models.workspace import Workspace
 
 
 class User(Base):
@@ -57,6 +58,10 @@ class User(Base):
     )
 
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    workspaces: Mapped[list["Workspace"]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
     )

@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AuthProvider } from '@/context/AuthContext'
+import { WorkspaceProvider } from '@/context/WorkspaceContext'
 import { AppRoutes } from '@/routes/AppRouter'
 import { clearAccessToken, getAccessToken } from '@/services/apiClient'
 import * as authService from '@/services/authService'
@@ -12,6 +13,11 @@ import type { User } from '@/types/auth'
 
 vi.mock('@/services/healthService', () => ({
   checkBackendHealth: vi.fn().mockResolvedValue({ status: 'ok' }),
+}))
+
+vi.mock('@/services/workspaceService', () => ({
+  listWorkspaces: vi.fn().mockResolvedValue([]),
+  createWorkspace: vi.fn(),
 }))
 
 const mockUser: User = {
@@ -28,7 +34,9 @@ function renderWithRouter(initialRoute = '/login') {
   return render(
     <MemoryRouter initialEntries={[initialRoute]}>
       <AuthProvider>
-        <AppRoutes />
+        <WorkspaceProvider>
+          <AppRoutes />
+        </WorkspaceProvider>
       </AuthProvider>
     </MemoryRouter>,
   )
@@ -66,7 +74,7 @@ describe('Frontend Authentication Flows', () => {
     await waitFor(() => {
       expect(screen.getByText(/welcome, jane doe/i)).toBeInTheDocument()
     })
-    expect(screen.getByText('jane@example.com')).toBeInTheDocument()
+    expect(screen.getAllByText('jane@example.com').length).toBeGreaterThan(0)
   })
 
   it('validates empty login form and handles successful login', async () => {

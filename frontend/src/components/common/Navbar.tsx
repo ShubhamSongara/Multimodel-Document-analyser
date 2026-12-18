@@ -18,6 +18,7 @@ export function Navbar() {
   const navItems = isAuthenticated
     ? [
         { to: '/dashboard', label: 'Dashboard' },
+        { to: '/documents', label: 'Documents' },
         { to: '/status', label: 'System Status' },
       ]
     : [
