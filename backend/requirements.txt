@@ -26,3 +26,12 @@ httpx>=0.28.0,<1.0.0
 
 # Development & Linting
 ruff>=0.8.0,<1.0.0
+
+# Phase 4 — Multimodal Document Extraction
+pymupdf>=2.3,<3.0
+python-docx>=1.2.0,<2.0.0
+openpyxl>=3.1.5,<4.0.0
+pandas>=3.0.0,<4.0.0
+pillow>=12.0.0,<14.0.0
+rapidocr-onnxruntime>=1.2.3,<2.0.0
+google-genai>=3.0.0,<4.0.0

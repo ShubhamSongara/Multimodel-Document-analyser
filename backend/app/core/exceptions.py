@@ -133,6 +133,71 @@ class StorageError(AppException):
         )
 
 
+class ExtractionError(AppException):
+    """Base exception for document extraction orchestration and routing failures."""
+
+    def __init__(
+        self,
+        message: str = "Document extraction failed.",
+        *,
+        status_code: int = status.HTTP_500_INTERNAL_SERVER_ERROR,
+        error_code: str = "EXTRACTION_ERROR",
+        details: Any = None,
+    ) -> None:
+        super().__init__(
+            message=message,
+            status_code=status_code,
+            error_code=error_code,
+            details=details,
+        )
+
+
+class ExtractorRegistrationError(ExtractionError):
+    """Raised when registering an invalid or conflicting document extractor."""
+
+    def __init__(self, message: str = "Invalid extractor registration.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            error_code="EXTRACTOR_REGISTRATION_ERROR",
+        )
+
+
+class ExtractorNotFoundError(ExtractionError):
+    """Raised when no extractor is registered for a supported document type."""
+
+    def __init__(self, message: str = "No extractor is registered for this document type.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            error_code="EXTRACTOR_NOT_FOUND",
+        )
+
+
+class DocumentFileMissingError(ExtractionError):
+    """Raised when the stored file for a document record cannot be found."""
+
+    def __init__(self, message: str = "Stored document file is missing.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_404_NOT_FOUND,
+            error_code="DOCUMENT_FILE_MISSING",
+        )
+
+
+class InconsistentDocumentMetadataError(ExtractionError):
+    """Raised when persisted document metadata conflicts with the stored file."""
+
+    def __init__(
+        self, message: str = "Document metadata is inconsistent with the stored file."
+    ) -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            error_code="INCONSISTENT_DOCUMENT_METADATA",
+        )
+
+
 def _build_error_payload(
     *,
     code: str,

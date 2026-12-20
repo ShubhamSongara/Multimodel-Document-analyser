@@ -71,6 +71,21 @@ class Settings(BaseSettings):
         description="Chunk size in bytes when streaming uploaded files (default: 1 MiB).",
     )
 
+    # Phase 4 — Document Extraction & OCR
+    OCR_MIN_CONFIDENCE: float = Field(
+        default=0.60,
+        ge=0.0,
+        le=1.0,
+        description="Minimum OCR confidence score below which low-confidence warnings are emitted.",
+    )
+    GEMINI_API_KEY: str | None = Field(
+        default=None,
+        description="Google Gemini API key for Vision (optional for non-vision formats).",
+    )
+    GEMINI_VISION_MODEL: str = "gemini-2.5-flash"
+    GEMINI_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0.0)
+    GEMINI_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
+
     @field_validator("API_V1_PREFIX")
     @classmethod
     def validate_api_prefix(cls, value: str) -> str:
