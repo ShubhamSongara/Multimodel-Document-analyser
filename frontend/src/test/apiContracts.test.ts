@@ -2,7 +2,11 @@ import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { apiClient, clearAccessToken, setAccessToken } from '@/services/apiClient'
-import { listWorkspaceDocuments } from '@/services/documentService'
+import {
+  deleteDocument,
+  listWorkspaceDocuments,
+  uploadWorkspaceDocument,
+} from '@/services/documentService'
 import { createWorkspace, listWorkspaces } from '@/services/workspaceService'
 
 describe('Stage 2.4 — Frontend/Backend API Contract Alignment', () => {
@@ -82,11 +86,9 @@ describe('Stage 2.4 — Frontend/Backend API Contract Alignment', () => {
               workspace_id: 'ws-1',
               user_id: 'user-1',
               original_filename: 'summary.pdf',
-              stored_filename: null,
               file_extension: 'pdf',
               mime_type: 'application/pdf',
               file_size_bytes: 1024,
-              storage_path: null,
               checksum: null,
               status: 'UPLOADED',
               created_at: '2026-12-18T00:00:00Z',
@@ -119,5 +121,63 @@ describe('Stage 2.4 — Frontend/Backend API Contract Alignment', () => {
       status: 404,
       isNetworkError: false,
     })
+  })
+
+  it('uploadWorkspaceDocument sends FormData with file field and deleteDocument calls DELETE', async () => {
+    setAccessToken('jwt-token-123')
+    const progressValues: number[] = []
+    let capturedUrl = ''
+    let capturedMethod = ''
+    let capturedHasFile = false
+
+    apiClient.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
+      capturedUrl = config.url ?? ''
+      capturedMethod = config.method?.toUpperCase() ?? ''
+
+      if (capturedMethod === 'POST' && capturedUrl === '/api/v1/workspaces/ws-1/documents') {
+        const form = config.data as FormData
+        capturedHasFile = form instanceof FormData && form.get('file') instanceof File
+        config.onUploadProgress?.({ loaded: 5, total: 10 } as never)
+        return {
+          status: 201,
+          statusText: 'Created',
+          headers: {},
+          config,
+          data: {
+            id: 'doc-99',
+            workspace_id: 'ws-1',
+            user_id: 'user-1',
+            original_filename: 'notes.txt',
+            file_extension: 'txt',
+            mime_type: 'text/plain',
+            file_size_bytes: 10,
+            checksum: 'hash',
+            status: 'PENDING_PROCESSING',
+            created_at: '2026-12-19T00:00:00Z',
+            updated_at: '2026-12-19T00:00:00Z',
+          },
+        } satisfies AxiosResponse
+      }
+
+      return {
+        status: 204,
+        statusText: 'No Content',
+        headers: {},
+        config,
+        data: undefined,
+      } satisfies AxiosResponse
+    }
+
+    const file = new File(['0123456789'], 'notes.txt', { type: 'text/plain' })
+    const doc = await uploadWorkspaceDocument('ws-1', file, (p) => progressValues.push(p))
+    expect(capturedMethod).toBe('POST')
+    expect(capturedUrl).toBe('/api/v1/workspaces/ws-1/documents')
+    expect(capturedHasFile).toBe(true)
+    expect(progressValues).toEqual([50])
+    expect(doc.status).toBe('PENDING_PROCESSING')
+
+    await deleteDocument('doc-99')
+    expect(capturedMethod).toBe('DELETE')
+    expect(capturedUrl).toBe('/api/v1/documents/doc-99')
   })
 })

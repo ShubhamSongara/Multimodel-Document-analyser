@@ -9,6 +9,7 @@ from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = BACKEND_DIR.parent
 ENV_FILE_PATH = BACKEND_DIR / ".env"
 
 
@@ -56,6 +57,19 @@ class Settings(BaseSettings):
 
     # Logging
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+
+    # Document Upload & Storage (Phase 3 Stage 2)
+    STORAGE_ROOT: Path = PROJECT_ROOT / "storage"
+    MAX_UPLOAD_SIZE_BYTES: int = Field(
+        default=25 * 1024 * 1024,
+        gt=0,
+        description="Maximum allowed upload size in bytes (default: 25 MiB).",
+    )
+    UPLOAD_CHUNK_SIZE_BYTES: int = Field(
+        default=1024 * 1024,
+        gt=0,
+        description="Chunk size in bytes when streaming uploaded files (default: 1 MiB).",
+    )
 
     @field_validator("API_V1_PREFIX")
     @classmethod

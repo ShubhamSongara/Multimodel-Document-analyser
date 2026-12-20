@@ -2,15 +2,17 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, File, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings, get_settings
 from app.database.dependencies import get_db
 from app.dependencies.auth import get_current_active_user
 from app.models.user import User
 from app.schemas.document import DocumentResponse
 from app.schemas.error import ErrorEnvelope
 from app.schemas.workspace import WorkspaceCreate, WorkspaceResponse, WorkspaceUpdate
+from app.services.document_service import DocumentService
 from app.services.workspace_service import WorkspaceService
 
 router = APIRouter(prefix="/workspaces", tags=["Workspaces"])
@@ -134,3 +136,40 @@ async def list_workspace_documents(
     """Return document metadata records belonging to an owned workspace."""
     documents = WorkspaceService(db).list_workspace_documents(workspace_id, current_user.id)
     return [DocumentResponse.model_validate(doc) for doc in documents]
+
+
+@router.post(
+    "/{workspace_id}/documents",
+    response_model=DocumentResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Upload a document to a workspace",
+    responses={
+        **_ITEM_RESPONSES,
+        status.HTTP_400_BAD_REQUEST: {
+            "model": ErrorEnvelope,
+            "description": "Empty, malformed, or invalid file content.",
+        },
+        status.HTTP_413_CONTENT_TOO_LARGE: {
+            "model": ErrorEnvelope,
+            "description": "Uploaded file exceeds MAX_UPLOAD_SIZE_BYTES.",
+        },
+        status.HTTP_415_UNSUPPORTED_MEDIA_TYPE: {
+            "model": ErrorEnvelope,
+            "description": "Unsupported file extension.",
+        },
+    },
+)
+async def upload_workspace_document(
+    workspace_id: uuid.UUID,
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> DocumentResponse:
+    """Validate, securely store, and persist metadata for an uploaded document."""
+    document = await DocumentService(db, settings).upload_document(
+        workspace_id=workspace_id,
+        user_id=current_user.id,
+        upload_file=file,
+    )
+    return DocumentResponse.model_validate(document)

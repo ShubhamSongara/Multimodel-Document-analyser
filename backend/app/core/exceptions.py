@@ -89,6 +89,50 @@ class DatabaseError(AppException):
         )
 
 
+class InvalidFileError(AppException):
+    """Raised when an uploaded file is empty, malformed, or fails content validation."""
+
+    def __init__(self, message: str = "Invalid or malformed file.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_400_BAD_REQUEST,
+            error_code="INVALID_FILE",
+        )
+
+
+class PayloadTooLargeError(AppException):
+    """Raised when an uploaded file exceeds MAX_UPLOAD_SIZE_BYTES."""
+
+    def __init__(self, message: str = "Uploaded file exceeds the maximum allowed size.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            error_code="FILE_TOO_LARGE",
+        )
+
+
+class UnsupportedMediaTypeError(AppException):
+    """Raised when an uploaded file has an unsupported extension or content type."""
+
+    def __init__(self, message: str = "Unsupported file format.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            error_code="UNSUPPORTED_FILE_TYPE",
+        )
+
+
+class StorageError(AppException):
+    """Raised when a file storage operation fails."""
+
+    def __init__(self, message: str = "File storage operation failed.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            error_code="STORAGE_ERROR",
+        )
+
+
 def _build_error_payload(
     *,
     code: str,

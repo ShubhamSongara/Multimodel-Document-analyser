@@ -1,20 +1,9 @@
-import { FileText } from 'lucide-react'
+import { FileText, Trash2 } from 'lucide-react'
 
 import { DocumentStatusBadge } from '@/components/documents/DocumentStatusBadge'
+import { Button } from '@/components/ui/button'
 import type { DocumentItem } from '@/types/document'
-
-function formatFileSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) return '—'
-  if (bytes < 1024) return `${bytes} B`
-  const units = ['KB', 'MB', 'GB', 'TB']
-  let value = bytes / 1024
-  let unitIndex = 0
-  while (value >= 1024 && unitIndex < units.length - 1) {
-    value /= 1024
-    unitIndex += 1
-  }
-  return `${value.toFixed(1)} ${units[unitIndex]}`
-}
+import { formatBytes } from '@/utils/uploadPolicy'
 
 function formatDate(isoString: string): string {
   const parsed = new Date(isoString)
@@ -28,9 +17,11 @@ function formatDate(isoString: string): string {
 
 interface DocumentRowProps {
   document: DocumentItem
+  onDelete?: (document: DocumentItem) => void
+  isDeleting?: boolean
 }
 
-export function DocumentRow({ document }: DocumentRowProps) {
+export function DocumentRow({ document, onDelete, isDeleting = false }: DocumentRowProps) {
   const ext = document.file_extension?.trim().toUpperCase() || 'FILE'
 
   return (
@@ -47,19 +38,31 @@ export function DocumentRow({ document }: DocumentRowProps) {
             <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground">
               {ext}
             </span>
-            <span>{formatFileSize(document.file_size_bytes)}</span>
+            <span>{formatBytes(document.file_size_bytes)}</span>
             <span>Added {formatDate(document.created_at)}</span>
           </div>
           {document.status === 'FAILED' ? (
             <p className="text-xs text-red-600">
-              Document processing failed. Review file format or retry once processing is enabled.
+              Document processing failed. Review file format or delete and re-upload.
             </p>
           ) : null}
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center justify-end">
+      <div className="flex shrink-0 items-center justify-end gap-2">
         <DocumentStatusBadge status={document.status} />
+        {onDelete ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => onDelete(document)}
+            disabled={isDeleting}
+            aria-label={`Delete ${document.original_filename}`}
+          >
+            <Trash2 className="h-4 w-4 text-muted-foreground hover:text-red-600" aria-hidden="true" />
+          </Button>
+        ) : null}
       </div>
     </article>
   )
