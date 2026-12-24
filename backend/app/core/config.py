@@ -82,9 +82,19 @@ class Settings(BaseSettings):
         default=None,
         description="Google Gemini API key for Vision (optional for non-vision formats).",
     )
-    GEMINI_VISION_MODEL: str = "gemini-2.5-flash"
+    GEMINI_VISION_MODEL: str = "gemini-3.5-flash-lite"
     GEMINI_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0.0)
     GEMINI_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
+
+    # Phase 5.2 — Document Chunking Strategies
+    CHUNKING_TARGET_TOKENS: int = Field(default=350, ge=20, le=8192)
+    CHUNKING_MAX_TOKENS: int = Field(default=500, ge=20, le=16384)
+    CHUNKING_MIN_TOKENS: int = Field(default=50, ge=1, le=4096)
+    CHUNKING_OVERLAP_TOKENS: int = Field(default=50, ge=0, le=4096)
+    CHUNKING_TABLE_ROW_GROUP_SIZE: int = Field(default=15, ge=1, le=500)
+    CHUNKING_EXCEL_ROW_GROUP_SIZE: int = Field(default=20, ge=1, le=500)
+    CHUNKING_CSV_ROW_GROUP_SIZE: int = Field(default=25, ge=1, le=500)
+    CHUNKING_CHARS_PER_TOKEN: float = Field(default=4.0, gt=0.5, le=10.0)
 
     @field_validator("API_V1_PREFIX")
     @classmethod

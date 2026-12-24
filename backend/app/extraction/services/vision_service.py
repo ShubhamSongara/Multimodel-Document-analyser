@@ -120,12 +120,28 @@ class GeminiVisionService(VisionService):
                 )
             except Exception as exc:
                 last_error_name = exc.__class__.__name__
+                status_code = getattr(exc, "code", None)
+                is_non_retryable = isinstance(status_code, int) and status_code in {
+                    400,
+                    401,
+                    403,
+                    404,
+                }
                 logger.warning(
-                    "Gemini Vision attempt %d/%d failed (%s).",
+                    "Gemini Vision attempt %d/%d failed (%s, code=%s).",
                     attempt,
                     attempts,
                     last_error_name,
+                    status_code,
                 )
+                if is_non_retryable:
+                    return VisionResult(
+                        model=self._settings.GEMINI_VISION_MODEL,
+                        warnings=[
+                            f"Gemini Vision request failed ({last_error_name}, code={status_code})."
+                        ],
+                        failed=True,
+                    )
 
         return VisionResult(
             model=self._settings.GEMINI_VISION_MODEL,

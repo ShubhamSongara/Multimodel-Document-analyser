@@ -120,3 +120,36 @@ class TestGeminiVisionService:
         assert extraction.status == ExtractionStatus.PARTIAL
         assert len(extraction.content.segments) == 1
         assert any("Gemini Vision request failed" in w for w in extraction.warnings)
+
+    def test_non_retryable_4xx_error_does_not_retry_and_invalid_inputs_fail_cleanly(
+        self, tmp_path: Path
+    ) -> None:
+        img_path = tmp_path / "sample.png"
+        Image.new("RGB", (40, 40), color=(255, 255, 255)).save(img_path)
+        calls = 0
+
+        class _ClientError(Exception):
+            code = 401
+
+        class _UnauthorizedModels:
+            def generate_content(self, *, model: str, contents: list[object]) -> SimpleNamespace:
+                nonlocal calls
+                calls += 1
+                raise _ClientError("API key not valid")
+
+        vision = GeminiVisionService(
+            _settings_with_key("invalid-key-value"),
+            client_factory=lambda _key, _timeout: SimpleNamespace(models=_UnauthorizedModels()),
+        )
+        res = vision.describe_image(image_path=img_path, mime_type="image/png")
+        assert calls == 1
+        assert res.failed is True
+        assert "invalid-key-value" not in " ".join(res.warnings)
+
+        bad_mime = vision.describe_image(image_path=img_path, mime_type="image/gif")
+        assert bad_mime.failed is True
+
+        empty_path = tmp_path / "empty.png"
+        empty_path.write_bytes(b"")
+        empty_res = vision.describe_image(image_path=empty_path, mime_type="image/png")
+        assert empty_res.failed is True

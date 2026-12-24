@@ -198,6 +198,49 @@ class InconsistentDocumentMetadataError(ExtractionError):
         )
 
 
+class ChunkingError(AppException):
+    """Base exception for Phase 5.2 document chunking failures."""
+
+    def __init__(
+        self,
+        message: str = "Document chunking failed.",
+        *,
+        status_code: int = status.HTTP_500_INTERNAL_SERVER_ERROR,
+        error_code: str = "CHUNKING_ERROR",
+        details: Any = None,
+    ) -> None:
+        super().__init__(
+            message=message,
+            status_code=status_code,
+            error_code=error_code,
+            details=details,
+        )
+
+
+class ChunkingStrategyRegistrationError(ChunkingError):
+    """Raised when registering an invalid or conflicting chunking strategy."""
+
+    def __init__(self, message: str = "Invalid chunking strategy registration.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            error_code="CHUNKING_STRATEGY_REGISTRATION_ERROR",
+        )
+
+
+class ChunkingStrategyNotFoundError(ChunkingError):
+    """Raised when no chunking strategy is registered for a requested type."""
+
+    def __init__(
+        self, message: str = "No chunking strategy is registered for this content type."
+    ) -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            error_code="CHUNKING_STRATEGY_NOT_FOUND",
+        )
+
+
 def _build_error_payload(
     *,
     code: str,
