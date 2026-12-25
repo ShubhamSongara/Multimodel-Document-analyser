@@ -9,6 +9,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKeyConstraint,
+    Integer,
     String,
     UniqueConstraint,
     Uuid,
@@ -44,6 +45,16 @@ class Document(Base):
             ")",
             name="valid_document_status",
         ),
+        CheckConstraint(
+            "vector_sync_status IN ("
+            "'PENDING', 'PROCESSING', 'SYNCED', 'PARTIAL', 'FAILED', 'DELETE_PENDING'"
+            ")",
+            name="valid_document_vector_sync_status",
+        ),
+        CheckConstraint(
+            "processing_generation >= 0",
+            name="document_processing_generation_non_negative",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -74,6 +85,19 @@ class Document(Base):
         default="UPLOADED",
         server_default="UPLOADED",
         index=True,
+    )
+    vector_sync_status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="PENDING",
+        server_default="PENDING",
+        index=True,
+    )
+    processing_generation: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

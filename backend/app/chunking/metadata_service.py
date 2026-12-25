@@ -9,6 +9,13 @@ from app.chunking.tokenizer import EstimatedTokenCounter, TokenCounter
 from app.core.exceptions import ChunkingError
 from app.models.document import Document
 
+_CHUNK_ID_NAMESPACE = uuid.UUID("7f3c8e2a-4b1d-4e9c-9a2f-1d8e6c3b5a70")
+
+
+def generate_stable_chunk_id(document_id: uuid.UUID, chunk_index: int) -> uuid.UUID:
+    """Return a deterministic, collision-safe UUIDv5 for (document_id, chunk_index)."""
+    return uuid.uuid5(_CHUNK_ID_NAMESPACE, f"{document_id}:{chunk_index}")
+
 _STRATEGY_TO_CHUNK_TYPE: dict[ChunkStrategyType, ChunkType] = {
     ChunkStrategyType.RECURSIVE_TEXT: ChunkType.TEXT,
     ChunkStrategyType.HEADING_AWARE: ChunkType.HEADING_SECTION,
@@ -150,7 +157,9 @@ class ChunkMetadataGenerator:
 
             metadata_items.append(
                 ChunkMetadata(
-                    chunk_id=uuid.uuid4(),
+                    chunk_id=generate_stable_chunk_id(
+                        chunking_result.document_id, expected_idx
+                    ),
                     document_id=chunking_result.document_id,
                     workspace_id=workspace_id,
                     user_id=user_id,

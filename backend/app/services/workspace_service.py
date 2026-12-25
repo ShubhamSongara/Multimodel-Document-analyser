@@ -5,6 +5,7 @@ import uuid
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings, get_settings
 from app.core.exceptions import ResourceNotFoundError
 from app.core.logging import get_logger
 from app.models.document import Document
@@ -12,6 +13,8 @@ from app.models.workspace import Workspace
 from app.repositories.document_repository import DocumentRepository
 from app.repositories.workspace_repository import WorkspaceRepository
 from app.schemas.workspace import WorkspaceCreate, WorkspaceUpdate
+from app.vector_store.client import ChromaClientManager
+from app.vector_store.service import ChromaVectorStoreService
 
 logger = get_logger(__name__)
 
@@ -19,10 +22,17 @@ logger = get_logger(__name__)
 class WorkspaceService:
     """Coordinates workspace CRUD operations with user-level isolation."""
 
-    def __init__(self, db: Session) -> None:
+    def __init__(
+        self,
+        db: Session,
+        settings: Settings | None = None,
+        vector_store: ChromaVectorStoreService | None = None,
+    ) -> None:
         self._db = db
+        self._settings = settings or get_settings()
         self._workspaces = WorkspaceRepository(db)
         self._documents = DocumentRepository(db)
+        self._vector_store = vector_store
 
     def create_workspace(
         self,
@@ -103,7 +113,31 @@ class WorkspaceService:
             self._db.rollback()
             raise
 
+        self._cleanup_workspace_vectors(workspace_id=workspace_id, user_id=user_id)
         logger.info("Deleted workspace id=%s for user_id=%s", workspace_id, user_id)
+
+    def _cleanup_workspace_vectors(
+        self,
+        *,
+        workspace_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> None:
+        """Delete associated ChromaDB vectors when a vector store is active."""
+        store = self._vector_store
+        if store is None and self._settings.CHROMA_PERSIST_DIRECTORY.exists():
+            store = ChromaVectorStoreService(ChromaClientManager(settings=self._settings))
+        if store is None:
+            return
+        try:
+            store.delete_workspace_chunks(workspace_id=workspace_id, user_id=user_id)
+        except Exception:
+            logger.error(
+                "PostgreSQL workspace deleted but ChromaDB vector cleanup failed "
+                "(workspace_id=%s, user_id=%s).",
+                workspace_id,
+                user_id,
+            )
+            raise
 
     def list_workspace_documents(
         self,

@@ -241,6 +241,88 @@ class ChunkingStrategyNotFoundError(ChunkingError):
         )
 
 
+class EmbeddingError(AppException):
+    """Base exception for Phase 6.1 embedding generation failures."""
+
+    def __init__(
+        self,
+        message: str = "Embedding generation failed.",
+        *,
+        status_code: int = status.HTTP_500_INTERNAL_SERVER_ERROR,
+        error_code: str = "EMBEDDING_ERROR",
+        details: Any = None,
+    ) -> None:
+        super().__init__(
+            message=message,
+            status_code=status_code,
+            error_code=error_code,
+            details=details,
+        )
+
+
+class EmbeddingConfigurationError(EmbeddingError):
+    """Raised when embedding configuration or API credentials are missing/invalid."""
+
+    def __init__(self, message: str = "Embedding configuration is invalid or missing.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            error_code="EMBEDDING_CONFIGURATION_ERROR",
+        )
+
+
+class EmbeddingValidationError(EmbeddingError):
+    """Raised when embedding inputs or returned vectors fail validation."""
+
+    def __init__(self, message: str = "Embedding validation failed.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            error_code="EMBEDDING_VALIDATION_ERROR",
+        )
+
+
+class VectorStoreError(AppException):
+    """Base exception for Phase 6.2 ChromaDB vector store operations."""
+
+    def __init__(
+        self,
+        message: str = "Vector store operation failed.",
+        *,
+        status_code: int = status.HTTP_500_INTERNAL_SERVER_ERROR,
+        error_code: str = "VECTOR_STORE_ERROR",
+        details: Any = None,
+    ) -> None:
+        super().__init__(
+            message=message,
+            status_code=status_code,
+            error_code=error_code,
+            details=details,
+        )
+
+
+class VectorStoreInitializationError(VectorStoreError):
+    """Raised when ChromaDB persistent client or collection initialization fails."""
+
+    def __init__(self, message: str = "Failed to initialize vector store.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            error_code="VECTOR_STORE_INITIALIZATION_ERROR",
+        )
+
+
+class VectorStoreValidationError(VectorStoreError):
+    """Raised when vector records or metadata fail ChromaDB validation."""
+
+    def __init__(self, message: str = "Vector store record validation failed.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            error_code="VECTOR_STORE_VALIDATION_ERROR",
+        )
+
+
 def _build_error_payload(
     *,
     code: str,

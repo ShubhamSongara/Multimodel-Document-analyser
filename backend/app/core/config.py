@@ -86,6 +86,26 @@ class Settings(BaseSettings):
     GEMINI_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0.0)
     GEMINI_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
 
+    # Phase 6.1 — Gemini Embeddings
+    GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
+    GEMINI_EMBEDDING_DIMENSIONS: int = Field(default=768, ge=1, le=3072)
+    GEMINI_EMBEDDING_TASK_TYPE: str = "RETRIEVAL_DOCUMENT"
+    GEMINI_EMBEDDING_MAX_INPUT_TOKENS: int = Field(default=2048, ge=1, le=8192)
+    GEMINI_EMBEDDING_BATCH_SIZE: int = Field(default=20, ge=1, le=100)
+    GEMINI_EMBEDDING_RETRY_BASE_SECONDS: float = Field(default=1.0, gt=0.0, le=30.0)
+    GEMINI_EMBEDDING_MAX_CONCURRENCY: int = Field(default=2, ge=1, le=16)
+
+    # Phase 6.2 — ChromaDB Vector Store
+    CHROMA_PERSIST_DIRECTORY: Path = BACKEND_DIR / "data" / "chroma"
+    CHROMA_COLLECTION_NAME: str = "document_chunks_v1"
+    CHROMA_UPSERT_BATCH_SIZE: int = Field(default=100, ge=1, le=5000)
+
+    # Phase 6.3 — Vector Synchronization & Recovery
+    VECTOR_SYNC_MAX_RETRIES: int = Field(default=5, ge=0, le=20)
+    VECTOR_SYNC_RETRY_BASE_SECONDS: float = Field(default=2.0, gt=0.0, le=300.0)
+    VECTOR_SYNC_LEASE_SECONDS: int = Field(default=300, ge=10, le=3600)
+    VECTOR_SYNC_RECOVERY_BATCH_SIZE: int = Field(default=50, ge=1, le=500)
+
     # Phase 5.2 — Document Chunking Strategies
     CHUNKING_TARGET_TOKENS: int = Field(default=350, ge=20, le=8192)
     CHUNKING_MAX_TOKENS: int = Field(default=500, ge=20, le=16384)

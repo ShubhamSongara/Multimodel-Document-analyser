@@ -35,6 +35,7 @@ desktop.ini
 
 # Generated data
 chroma_db/
+backend/data/
 uploads/
 storage/
 

@@ -15,6 +15,8 @@ from app.repositories.document_repository import DocumentRepository
 from app.repositories.workspace_repository import WorkspaceRepository
 from app.services.file_validation_service import FileValidationService
 from app.services.storage_service import StorageService
+from app.vector_store.client import ChromaClientManager
+from app.vector_store.service import ChromaVectorStoreService
 
 logger = get_logger(__name__)
 
@@ -22,13 +24,19 @@ logger = get_logger(__name__)
 class DocumentService:
     """Coordinates document upload validation, storage, metadata persistence, and deletion."""
 
-    def __init__(self, db: Session, settings: Settings | None = None) -> None:
+    def __init__(
+        self,
+        db: Session,
+        settings: Settings | None = None,
+        vector_store: ChromaVectorStoreService | None = None,
+    ) -> None:
         self._db = db
         self._settings = settings or get_settings()
         self._workspaces = WorkspaceRepository(db)
         self._documents = DocumentRepository(db)
         self._validator = FileValidationService(self._settings)
         self._storage = StorageService(self._settings)
+        self._vector_store = vector_store
 
     async def upload_document(
         self,
@@ -114,4 +122,67 @@ class DocumentService:
             raise
 
         self._storage.finalize_staged_delete(trash_path)
+        self._cleanup_document_vectors(
+            document_id=document_id,
+            workspace_id=document.workspace_id,
+            user_id=user_id,
+        )
         logger.info("Deleted document id=%s user_id=%s", document_id, user_id)
+
+    def _cleanup_document_vectors(
+        self,
+        *,
+        document_id: uuid.UUID,
+        workspace_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> None:
+        """Delete associated ChromaDB vectors with durable outbox tracking."""
+        store = self._vector_store
+        if store is None and self._settings.CHROMA_PERSIST_DIRECTORY.exists():
+            store = ChromaVectorStoreService(ChromaClientManager(settings=self._settings))
+        if store is None:
+            return
+
+        from app.repositories.vector_sync_repository import VectorSyncRepository
+        from app.vector_store.sync_status import (
+            SyncErrorCategory,
+            SyncOperationStatus,
+            SyncOperationType,
+        )
+
+        sync_repo = VectorSyncRepository(self._db)
+        op = sync_repo.create_operation(
+            document_id=document_id,
+            workspace_id=workspace_id,
+            user_id=user_id,
+            operation_type=SyncOperationType.DELETE_DOCUMENT,
+            processing_generation=0,
+            max_retries=self._settings.VECTOR_SYNC_MAX_RETRIES,
+        )
+        self._db.commit()
+
+        try:
+            store.delete_document_chunks(
+                document_id=document_id,
+                workspace_id=workspace_id,
+                user_id=user_id,
+            )
+            sync_repo.mark_completed(op)
+            self._db.commit()
+        except Exception as exc:
+            sync_repo.mark_failure(
+                op,
+                status=SyncOperationStatus.FAILED,
+                error_category=SyncErrorCategory.TRANSIENT,
+                error_message=f"ChromaDB cleanup failed ({exc.__class__.__name__}).",
+            )
+            self._db.commit()
+            logger.error(
+                "PostgreSQL document deleted; ChromaDB vector cleanup queued in op_id=%s "
+                "(document_id=%s, workspace_id=%s, user_id=%s).",
+                op.id,
+                document_id,
+                workspace_id,
+                user_id,
+            )
+            raise

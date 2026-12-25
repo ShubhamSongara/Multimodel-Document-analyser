@@ -6,6 +6,7 @@ from app.models.document_chunk import DocumentChunk
 from app.models.message import Message
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
+from app.models.vector_sync_operation import VectorSyncOperation
 from app.models.workspace import Workspace
 
 __all__ = [
@@ -15,5 +16,6 @@ __all__ = [
     "Message",
     "RefreshToken",
     "User",
+    "VectorSyncOperation",
     "Workspace",
 ]
