@@ -323,6 +323,138 @@ class VectorStoreValidationError(VectorStoreError):
         )
 
 
+class RetrievalError(AppException):
+    """Base exception for Phase 7 retrieval failures."""
+
+    def __init__(
+        self,
+        message: str = "Retrieval operation failed.",
+        *,
+        status_code: int = status.HTTP_500_INTERNAL_SERVER_ERROR,
+        error_code: str = "RETRIEVAL_ERROR",
+        details: Any = None,
+    ) -> None:
+        super().__init__(
+            message=message,
+            status_code=status_code,
+            error_code=error_code,
+            details=details,
+        )
+
+
+class RetrievalValidationError(RetrievalError):
+    """Raised when retrieval query or parameters are invalid."""
+
+    def __init__(self, message: str = "Invalid retrieval request.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            error_code="RETRIEVAL_VALIDATION_ERROR",
+        )
+
+
+class RetrievalEligibilityError(RetrievalError):
+    """Raised when requested documents are not yet eligible for retrieval."""
+
+    def __init__(
+        self, message: str = "One or more requested documents are not indexed for retrieval."
+    ) -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_409_CONFLICT,
+            error_code="DOCUMENT_NOT_RETRIEVABLE",
+        )
+
+
+class BM25IndexError(RetrievalError):
+    """Raised when BM25 index construction, validation, or lookup fails."""
+
+    def __init__(
+        self, message: str = "Sparse retrieval index operation failed."
+    ) -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            error_code="BM25_INDEX_ERROR",
+        )
+
+
+class GenerationError(AppException):
+    """Base exception for Phase 8 LLM generation and RAG pipeline failures."""
+
+    def __init__(
+        self,
+        message: str = "Answer generation failed.",
+        *,
+        status_code: int = status.HTTP_502_BAD_GATEWAY,
+        error_code: str = "GENERATION_ERROR",
+        details: Any = None,
+    ) -> None:
+        super().__init__(
+            message=message,
+            status_code=status_code,
+            error_code=error_code,
+            details=details,
+        )
+
+
+class GenerationConfigurationError(GenerationError):
+    """Raised when Gemini generation configuration or API key is missing/invalid."""
+
+    def __init__(self, message: str = "Gemini generation configuration is invalid.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            error_code="GENERATION_CONFIGURATION_ERROR",
+        )
+
+
+class GenerationValidationError(GenerationError):
+    """Raised when generation prompt, token budget, or parameters are invalid."""
+
+    def __init__(self, message: str = "Invalid generation request.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            error_code="GENERATION_VALIDATION_ERROR",
+        )
+
+
+class GenerationRateLimitError(GenerationError):
+    """Raised when Gemini generation hits rate limits or quota exhaustion."""
+
+    def __init__(
+        self, message: str = "Gemini generation rate limit or quota exceeded."
+    ) -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            error_code="GENERATION_RATE_LIMIT",
+        )
+
+
+class GenerationTimeoutError(GenerationError):
+    """Raised when Gemini generation times out."""
+
+    def __init__(self, message: str = "Gemini generation request timed out.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            error_code="GENERATION_TIMEOUT",
+        )
+
+
+class CitationValidationError(GenerationError):
+    """Raised when citation construction or verification encounters invalid data."""
+
+    def __init__(self, message: str = "Citation validation failed.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            error_code="CITATION_VALIDATION_ERROR",
+        )
+
+
 def _build_error_payload(
     *,
     code: str,

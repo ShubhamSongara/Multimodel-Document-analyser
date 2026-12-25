@@ -298,3 +298,86 @@ class GeminiEmbeddingService:
                 "warnings": [*metadata_result.warnings, *result.warnings],
             }
         )
+
+    def embed_query(
+        self,
+        query: str,
+        *,
+        task_type: str | None = None,
+    ) -> list[float]:
+        """Generate and validate a dense query embedding using RETRIEVAL_QUERY."""
+        from google.genai import types
+
+        from app.core.exceptions import EmbeddingError
+        from app.embeddings.schemas import ALLOWED_EMBEDDING_TASK_TYPES
+
+        cleaned = query.strip()
+        if not cleaned:
+            raise EmbeddingValidationError("Query text must not be empty.")
+
+        estimated_tokens = self._token_counter.count_tokens(cleaned)
+        if estimated_tokens > self._config.max_input_tokens:
+            raise EmbeddingValidationError(
+                f"Query exceeds max_input_tokens={self._config.max_input_tokens} "
+                f"(tokens={estimated_tokens})."
+            )
+
+        effective_task_type = (
+            task_type.strip().upper()
+            if task_type is not None
+            else self._settings.GEMINI_EMBEDDING_QUERY_TASK_TYPE.strip().upper()
+        )
+        if effective_task_type not in ALLOWED_EMBEDDING_TASK_TYPES:
+            raise EmbeddingConfigurationError(
+                f"Unsupported query embedding task_type: {effective_task_type!r}"
+            )
+
+        api_key = self._get_api_key()
+        client = self._build_client(api_key)
+        attempts = self._config.max_retries + 1
+        last_error = "Unknown query embedding error"
+
+        for attempt in range(1, attempts + 1):
+            try:
+                response = client.models.embed_content(
+                    model=self._config.model_name,
+                    contents=cleaned,
+                    config=types.EmbedContentConfig(
+                        task_type=effective_task_type,
+                        output_dimensionality=self._config.dimensions,
+                    ),
+                )
+                raw_embeddings = getattr(response, "embeddings", None)
+                if not isinstance(raw_embeddings, list) or len(raw_embeddings) != 1:
+                    raise EmbeddingValidationError(
+                        "Gemini query embedding response must contain exactly one embedding."
+                    )
+                raw_values = getattr(raw_embeddings[0], "values", None)
+                return validate_embedding_vector(
+                    raw_values,
+                    expected_dimensions=self._config.dimensions,
+                )
+            except Exception as exc:
+                status_code = getattr(exc, "code", None)
+                last_error = (
+                    f"{exc.__class__.__name__}"
+                    + (f" (code={status_code})" if status_code is not None else "")
+                )
+                if isinstance(exc, (EmbeddingValidationError, EmbeddingConfigurationError)):
+                    raise
+
+                retryable = _is_retryable_exception(exc)
+                logger.warning(
+                    "Gemini query embedding attempt %d/%d failed: %s",
+                    attempt,
+                    attempts,
+                    last_error,
+                )
+                if not retryable or attempt >= attempts:
+                    break
+
+                delay = self._config.retry_base_seconds * (2 ** (attempt - 1))
+                jitter = random.uniform(0.0, 0.25 * self._config.retry_base_seconds)
+                self._sleep_fn(delay + jitter)
+
+        raise EmbeddingError(f"Query embedding failed ({last_error}).")

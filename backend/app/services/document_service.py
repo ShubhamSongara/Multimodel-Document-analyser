@@ -122,6 +122,9 @@ class DocumentService:
             raise
 
         self._storage.finalize_staged_delete(trash_path)
+        from app.retrieval.bm25_manager import get_bm25_index_manager
+
+        get_bm25_index_manager(self._settings).invalidate_workspace(document.workspace_id)
         self._cleanup_document_vectors(
             document_id=document_id,
             workspace_id=document.workspace_id,

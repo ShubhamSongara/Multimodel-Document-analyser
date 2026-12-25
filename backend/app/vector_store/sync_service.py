@@ -160,6 +160,9 @@ class VectorSyncService:
         )
         self._db.commit()
         self._db.refresh(document)
+        from app.retrieval.bm25_manager import get_bm25_index_manager
+
+        get_bm25_index_manager(self._settings).invalidate_workspace(document.workspace_id)
 
         return self.execute_operation(op.id)
 

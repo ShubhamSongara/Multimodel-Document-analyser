@@ -327,3 +327,69 @@ class ChromaVectorStoreService:
             include=include,  # type: ignore[arg-type]
         )
         return self._to_stored_records(dict(raw))
+
+    def query_similar(
+        self,
+        *,
+        query_embedding: list[float],
+        top_k: int,
+        where: dict[str, Any],
+    ) -> list[tuple[StoredVectorRecord, float]]:
+        """Query the collection by dense vector similarity with mandatory metadata filters."""
+        import math
+
+        if top_k < 1:
+            raise VectorStoreValidationError("top_k must be at least 1.")
+
+        validated_query = validate_embedding_vector(
+            query_embedding,
+            expected_dimensions=self._manager.config.embedding_dimensions,
+        )
+        collection = self._manager.get_or_create_collection()
+
+        try:
+            total = int(collection.count())
+            if total == 0:
+                return []
+
+            raw = collection.query(
+                query_embeddings=[validated_query],  # type: ignore[arg-type]
+                n_results=min(top_k, total),
+                where=where,
+                include=["documents", "metadatas", "distances"],
+            )
+        except VectorStoreError:
+            raise
+        except Exception as exc:
+            logger.error("ChromaDB query_similar failed (%s).", exc.__class__.__name__)
+            raise VectorStoreError("Vector similarity search failed.") from exc
+
+        ids_outer = raw.get("ids") or []
+        if not ids_outer or not ids_outer[0]:
+            return []
+
+        ids = ids_outer[0]
+        docs_outer = raw.get("documents") or [[]]
+        metas_outer = raw.get("metadatas") or [[]]
+        dists_outer = raw.get("distances") or [[]]
+
+        docs = docs_outer[0] if docs_outer else []
+        metas = metas_outer[0] if metas_outer else []
+        dists = dists_outer[0] if dists_outer else []
+
+        results: list[tuple[StoredVectorRecord, float]] = []
+        for idx, cid in enumerate(ids):
+            if idx >= len(dists) or dists[idx] is None:
+                raise VectorStoreError("ChromaDB query response missing distance score.")
+            dist = float(dists[idx])
+            if not math.isfinite(dist):
+                raise VectorStoreError("ChromaDB query returned non-finite distance score.")
+            record = StoredVectorRecord(
+                chunk_id=str(cid),
+                document=docs[idx] if idx < len(docs) else None,
+                embedding=None,
+                metadata=dict(metas[idx]) if idx < len(metas) and metas[idx] else {},
+            )
+            results.append((record, dist))
+
+        return results

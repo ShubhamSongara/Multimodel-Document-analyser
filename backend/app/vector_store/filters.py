@@ -68,3 +68,22 @@ def build_metadata_filter(
     if len(clauses) == 1:
         return clauses[0]
     return {"$and": clauses}
+
+
+def build_retrieval_filter(
+    *,
+    workspace_id: uuid.UUID | str,
+    user_id: uuid.UUID | str,
+    document_ids: list[uuid.UUID] | None = None,
+) -> dict[str, Any]:
+    """Build mandatory workspace+user isolation filter with optional document_ids."""
+    clauses: list[dict[str, Any]] = [
+        {"workspace_id": str(workspace_id)},
+        {"user_id": str(user_id)},
+    ]
+    if document_ids:
+        if len(document_ids) == 1:
+            clauses.append({"document_id": str(document_ids[0])})
+        else:
+            clauses.append({"document_id": {"$in": [str(did) for did in document_ids]}})
+    return {"$and": clauses}

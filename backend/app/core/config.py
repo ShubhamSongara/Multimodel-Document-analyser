@@ -90,10 +90,42 @@ class Settings(BaseSettings):
     GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
     GEMINI_EMBEDDING_DIMENSIONS: int = Field(default=768, ge=1, le=3072)
     GEMINI_EMBEDDING_TASK_TYPE: str = "RETRIEVAL_DOCUMENT"
+    GEMINI_EMBEDDING_QUERY_TASK_TYPE: str = "RETRIEVAL_QUERY"
     GEMINI_EMBEDDING_MAX_INPUT_TOKENS: int = Field(default=2048, ge=1, le=8192)
     GEMINI_EMBEDDING_BATCH_SIZE: int = Field(default=20, ge=1, le=100)
     GEMINI_EMBEDDING_RETRY_BASE_SECONDS: float = Field(default=1.0, gt=0.0, le=30.0)
     GEMINI_EMBEDDING_MAX_CONCURRENCY: int = Field(default=2, ge=1, le=16)
+
+    # Phase 7.1 — Dense Retrieval
+    RETRIEVAL_DEFAULT_TOP_K: int = Field(default=5, ge=1, le=50)
+    RETRIEVAL_MAX_TOP_K: int = Field(default=20, ge=1, le=100)
+    RETRIEVAL_MAX_QUERY_LENGTH: int = Field(default=4000, ge=1, le=32000)
+
+    # Phase 7.2 — Sparse Retrieval (BM25)
+    BM25_K1: float = Field(default=1.5, gt=0.0, le=10.0)
+    BM25_B: float = Field(default=0.75, ge=0.0, le=1.0)
+    BM25_MAX_CACHED_WORKSPACES: int = Field(default=64, ge=1, le=1000)
+
+    # Phase 7.3 & 7.4 — Hybrid Retrieval & RRF
+    RRF_K: int = Field(default=60, ge=1, le=1000)
+    HYBRID_BRANCH_TOP_K_MULTIPLIER: int = Field(default=2, ge=1, le=10)
+    HYBRID_ALLOW_PARTIAL_DEFAULT: bool = False
+
+    # Phase 8 — LLM Answer Generation & Citations
+    GEMINI_GENERATION_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_GENERATION_TEMPERATURE: float = Field(default=0.1, ge=0.0, le=2.0)
+    GEMINI_GENERATION_MAX_OUTPUT_TOKENS: int = Field(default=1024, ge=64, le=8192)
+    GEMINI_GENERATION_MAX_CONTEXT_TOKENS: int = Field(default=12000, ge=512, le=1000000)
+    GEMINI_GENERATION_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0.0)
+    GEMINI_GENERATION_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
+    GEMINI_GENERATION_RETRY_BASE_SECONDS: float = Field(default=1.0, gt=0.0, le=30.0)
+    RAG_ALLOW_GENERAL_KNOWLEDGE_DEFAULT: bool = False
+
+    # Phase 9 — Conversational Chat & Multi-Turn Context
+    CHAT_RECENT_MESSAGES_LIMIT: int = Field(default=6, ge=1, le=50)
+    CHAT_HISTORY_TOKEN_BUDGET: int = Field(default=1500, ge=200, le=8000)
+    CHAT_SUMMARY_TRIGGER_MESSAGES: int = Field(default=8, ge=4, le=100)
+    CHAT_MAX_PAGE_SIZE: int = Field(default=50, ge=1, le=200)
 
     # Phase 6.2 — ChromaDB Vector Store
     CHROMA_PERSIST_DIRECTORY: Path = BACKEND_DIR / "data" / "chroma"

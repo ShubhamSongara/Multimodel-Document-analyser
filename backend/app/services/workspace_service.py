@@ -113,6 +113,9 @@ class WorkspaceService:
             self._db.rollback()
             raise
 
+        from app.retrieval.bm25_manager import get_bm25_index_manager
+
+        get_bm25_index_manager(self._settings).invalidate_workspace(workspace_id)
         self._cleanup_workspace_vectors(workspace_id=workspace_id, user_id=user_id)
         logger.info("Deleted workspace id=%s for user_id=%s", workspace_id, user_id)
 
