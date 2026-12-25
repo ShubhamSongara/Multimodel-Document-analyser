@@ -110,24 +110,24 @@ def build_vector_record(
         "document_id": str(chunk.document_id),
         "workspace_id": str(chunk.workspace_id),
         "user_id": str(chunk.user_id),
-        "chunk_index": int(chunk.chunk_index),
+        "chunk_index": chunk.chunk_index,
         "source_file": chunk.source_file,
         "chunk_type": chunk.chunk_type.value,
-        "token_count": int(chunk.token_count),
+        "token_count": chunk.token_count,
         "embedding_model": embedding_item.model_name,
-        "embedding_dimensions": int(embedding_item.dimensions),
+        "embedding_dimensions": embedding_item.dimensions,
         "embedding_task_type": embedding_item.task_type,
     }
 
     # Omit unavailable optional fields (never pass Python None to ChromaDB)
     if chunk.page_number is not None:
-        raw_meta["page_number"] = int(chunk.page_number)
+        raw_meta["page_number"] = chunk.page_number
     if chunk.sheet_name is not None:
         raw_meta["sheet_name"] = chunk.sheet_name
     if chunk.row_start is not None:
-        raw_meta["row_start"] = int(chunk.row_start)
+        raw_meta["row_start"] = chunk.row_start
     if chunk.row_end is not None:
-        raw_meta["row_end"] = int(chunk.row_end)
+        raw_meta["row_end"] = chunk.row_end
     if chunk.section_heading is not None:
         raw_meta["section_heading"] = chunk.section_heading
 
