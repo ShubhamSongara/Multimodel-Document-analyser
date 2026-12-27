@@ -4,6 +4,7 @@ import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import { useAuth } from '@/context/AuthContext'
 import { AppLayout } from '@/layouts/AppLayout'
 import { DashboardLayout } from '@/layouts/DashboardLayout'
+import { ChatPage } from '@/pages/ChatPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { DocumentLibraryPage } from '@/pages/DocumentLibraryPage'
 import { LoginPage } from '@/pages/LoginPage'
@@ -45,6 +46,7 @@ export function AppRoutes() {
         <Route element={<DashboardLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/documents" element={<DocumentLibraryPage />} />
+          <Route path="/chat" element={<ChatPage />} />
         </Route>
       </Route>
 

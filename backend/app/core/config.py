@@ -71,13 +71,19 @@ class Settings(BaseSettings):
         description="Chunk size in bytes when streaming uploaded files (default: 1 MiB).",
     )
 
-    # Phase 4 — Document Extraction & OCR
+    # Phase 4 & 10.1 — Document Extraction, OCR & PDF Intelligence
     OCR_MIN_CONFIDENCE: float = Field(
         default=0.60,
         ge=0.0,
         le=1.0,
         description="Minimum OCR confidence score below which low-confidence warnings are emitted.",
     )
+    PDF_RENDER_DPI: int = Field(default=200, ge=72, le=400)
+    PDF_MIN_NATIVE_TEXT_CHARS: int = Field(default=30, ge=0, le=1000)
+    PDF_SCANNED_IMAGE_COVERAGE_THRESHOLD: float = Field(default=0.35, ge=0.05, le=1.0)
+    PDF_VISION_ENABLED: bool = True
+    PDF_VISION_MIN_OCR_CONFIDENCE: float = Field(default=0.65, ge=0.0, le=1.0)
+    PDF_VISION_MAX_PAGES_PER_DOC: int = Field(default=10, ge=1, le=100)
     GEMINI_API_KEY: str | None = Field(
         default=None,
         description="Google Gemini API key for Vision (optional for non-vision formats).",

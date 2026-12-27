@@ -202,7 +202,10 @@ class ConversationContextService:
             offset=0,
         )
         recent_limit = self._settings.CHAT_RECENT_MESSAGES_LIMIT
-        if total <= self._settings.CHAT_SUMMARY_TRIGGER_MESSAGES or len(all_messages) <= recent_limit:
+        if (
+            total <= self._settings.CHAT_SUMMARY_TRIGGER_MESSAGES
+            or len(all_messages) <= recent_limit
+        ):
             return None
 
         older_messages: list[Message] = all_messages[:-recent_limit]

@@ -22,7 +22,13 @@ def create_default_extractor_registry(settings: Settings | None = None) -> Extra
     vision_service = GeminiVisionService(cfg)
 
     registry = ExtractorRegistry()
-    registry.register(PdfExtractor(ocr_service=ocr_service))
+    registry.register(
+        PdfExtractor(
+            ocr_service=ocr_service,
+            vision_service=vision_service,
+            settings=cfg,
+        )
+    )
     registry.register(DocxExtractor())
     registry.register(XlsxExtractor())
     registry.register(CsvExtractor())

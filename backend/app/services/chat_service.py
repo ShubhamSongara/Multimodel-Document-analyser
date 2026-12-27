@@ -74,7 +74,15 @@ def _message_to_response(msg: Message) -> MessageResponse:
         metadata={
             k: v
             for k, v in meta.items()
-            if k not in {"citations", "claim_verification", "answer_status", "document_ids", "warnings", "sequence"}
+            if k
+            not in {
+                "citations",
+                "claim_verification",
+                "answer_status",
+                "document_ids",
+                "warnings",
+                "sequence",
+            }
         },
         created_at=msg.created_at,
     )
@@ -268,7 +276,7 @@ class ChatService:
         if chat is None:
             raise ResourceNotFoundError("Chat not found.")
 
-        # Resolve effective document scope: explicit override > stored chat selection > workspace all
+        # Resolve effective document scope: explicit override > stored selection > workspace all
         if document_ids is not None:
             effective_docs = self._validate_workspace_and_docs(
                 user_id=user_id,

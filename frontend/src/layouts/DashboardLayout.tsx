@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquare,
   X,
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
@@ -18,6 +19,7 @@ import { cn } from '@/utils/cn'
 const SIDEBAR_LINKS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/documents', label: 'Document Library', icon: Files },
+  { to: '/chat', label: 'Chat', icon: MessageSquare },
   { to: '/status', label: 'System Status', icon: Activity },
 ] as const
 

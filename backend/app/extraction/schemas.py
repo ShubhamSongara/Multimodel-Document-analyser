@@ -17,6 +17,26 @@ class ExtractionStatus(StrEnum):
     FAILED = "FAILED"
 
 
+class PageClassification(StrEnum):
+    """Page-level content classification for PDF intelligence."""
+
+    DIGITAL = "DIGITAL"
+    SCANNED = "SCANNED"
+    MIXED = "MIXED"
+    EMPTY = "EMPTY"
+    UNKNOWN = "UNKNOWN"
+
+
+class PageExtractionMethod(StrEnum):
+    """Extraction method provenance recorded per page."""
+
+    NATIVE_TEXT = "NATIVE_TEXT"
+    OCR = "OCR"
+    NATIVE_PLUS_OCR = "NATIVE_PLUS_OCR"
+    VISION_ASSISTED = "VISION_ASSISTED"
+    NO_TEXT_EXTRACTED = "NO_TEXT_EXTRACTED"
+
+
 class SourceLocation(BaseModel):
     """Optional source-location metadata preserved across document formats."""
 
@@ -69,19 +89,52 @@ class ExtractedTable(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    table_id: str | None = None
+    document_id: uuid.UUID | None = None
+    table_index: int | None = Field(default=None, ge=0)
+    row_count: int | None = Field(default=None, ge=0)
+    col_count: int | None = Field(default=None, ge=0)
     headers: list[str] = Field(default_factory=list)
     rows: list[list[str]] = Field(default_factory=list)
     location: SourceLocation | None = None
     caption: str | None = None
+    extraction_method: str | None = None
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ExtractedPageInfo(BaseModel):
+    """Page-level normalized metadata and provenance for multi-page documents (PDF)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: uuid.UUID
+    page_index: int = Field(ge=0)
+    page_number: int = Field(ge=1)
+    width: float = Field(gt=0.0)
+    height: float = Field(gt=0.0)
+    rotation: int = 0
+    classification: PageClassification = PageClassification.UNKNOWN
+    extraction_method: PageExtractionMethod = PageExtractionMethod.NO_TEXT_EXTRACTED
+    native_text: str = ""
+    ocr_text: str = ""
+    combined_text: str = ""
+    vision_description: str | None = None
+    ocr_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    image_coverage_ratio: float = Field(default=0.0, ge=0.0, le=1.0)
+    text_block_count: int = Field(default=0, ge=0)
+    table_indices: list[int] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    status: ExtractionStatus = ExtractionStatus.SUCCESS
 
 
 class ExtractedContent(BaseModel):
-    """Container for all normalized text segments and tables extracted from a document."""
+    """Container for all normalized text segments, tables, and page records."""
 
     model_config = ConfigDict(extra="forbid")
 
     segments: list[TextSegment] = Field(default_factory=list)
     tables: list[ExtractedTable] = Field(default_factory=list)
+    pages: list[ExtractedPageInfo] = Field(default_factory=list)
 
     @property
     def full_text(self) -> str:
