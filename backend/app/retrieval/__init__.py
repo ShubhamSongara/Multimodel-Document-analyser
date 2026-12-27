@@ -7,6 +7,16 @@ from app.retrieval.bm25_manager import (
     get_bm25_index_manager,
     is_document_bm25_eligible,
 )
+from app.retrieval.cross_modal_planner import CrossModalQueryPlanner
+from app.retrieval.cross_modal_schemas import (
+    CrossModalOperation,
+    CrossModalQueryPlan,
+    CrossModalRetrievalRequest,
+    CrossModalRetrievalResponse,
+    ModalityGroup,
+    SourceCoverageItem,
+)
+from app.retrieval.cross_modal_service import CrossModalRetrievalService
 from app.retrieval.hybrid_service import HybridRetrievalService
 from app.retrieval.query_processor import ProcessedQuery, QueryProcessor
 from app.retrieval.rrf import FusedResult, RankedCandidate, ReciprocalRankFuser
@@ -36,6 +46,12 @@ __all__ = [
     "BM25Tokenizer",
     "BM25WorkspaceIndexManager",
     "CachedWorkspaceIndex",
+    "CrossModalOperation",
+    "CrossModalQueryPlan",
+    "CrossModalQueryPlanner",
+    "CrossModalRetrievalRequest",
+    "CrossModalRetrievalResponse",
+    "CrossModalRetrievalService",
     "DenseRetrievalRequest",
     "DenseRetrievalResponse",
     "DenseRetrievalService",
@@ -46,12 +62,14 @@ __all__ = [
     "HybridRetrievalService",
     "HybridRetrievedChunkItem",
     "IndexedChunkEntry",
+    "ModalityGroup",
     "ProcessedQuery",
     "QueryProcessor",
     "RankedCandidate",
     "ReciprocalRankFuser",
     "RetrievedChunkItem",
     "RetrievedChunkMetadata",
+    "SourceCoverageItem",
     "SparseRetrievalRequest",
     "SparseRetrievalResponse",
     "SparseRetrievalService",

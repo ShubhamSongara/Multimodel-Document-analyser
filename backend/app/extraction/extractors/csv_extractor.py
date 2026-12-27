@@ -17,6 +17,8 @@ from app.extraction.schemas import (
     SourceLocation,
     TextSegment,
 )
+from app.extraction.spreadsheet.profiler import build_worksheet_profile
+from app.extraction.spreadsheet.schemas import WorkbookProfile
 from app.extraction.types import DocumentType, ExtractionInput
 
 logger = get_logger(__name__)
@@ -147,20 +149,39 @@ class CsvExtractor(BaseExtractor):
             column_names=headers,
         )
 
+        ws_profile = build_worksheet_profile(
+            worksheet_name=extraction_input.original_filename,
+            worksheet_index=0,
+            headers=headers,
+            data_rows=rows,
+            row_start=1,
+            row_end=total_rows_including_header,
+        )
+        workbook_profile = WorkbookProfile(
+            document_id=extraction_input.document_id,
+            original_filename=extraction_input.original_filename,
+            workbook_format="csv",
+            worksheet_count=1,
+            worksheets=[ws_profile],
+        )
+
         tables = [
             ExtractedTable(
+                table_id=f"{extraction_input.document_id}-csv0",
+                document_id=extraction_input.document_id,
+                table_index=0,
+                row_count=total_rows_including_header,
+                col_count=max(1, len(headers)),
                 headers=headers,
                 rows=rows,
                 location=location,
                 caption=extraction_input.original_filename,
+                extraction_method="pandas_csv",
             )
         ]
         segments = [
             TextSegment(
-                text=(
-                    f"CSV table '{extraction_input.original_filename}' "
-                    f"({len(rows)} data rows, columns: {', '.join(headers)})"
-                ),
+                text=ws_profile.summary_text,
                 location=location,
                 segment_type="table_summary",
             )
@@ -174,6 +195,7 @@ class CsvExtractor(BaseExtractor):
             "column_count": len(headers),
             "columns": headers,
             "malformed_line_count": len(malformed_lines),
+            "workbook_profile": workbook_profile.model_dump(mode="json"),
         }
 
         return ExtractionResult(

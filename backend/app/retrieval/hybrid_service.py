@@ -92,6 +92,7 @@ class HybridRetrievalService:
         document_ids: list[uuid.UUID] | None = None,
         top_k: int | None = None,
         allow_partial: bool | None = None,
+        sheet_name: str | None = None,
     ) -> HybridRetrievalResponse:
         """Execute dense and sparse retrieval on the same scope and fuse via RRF."""
         processed = self._query_processor.process(
@@ -132,6 +133,7 @@ class HybridRetrievalService:
                 query=processed.normalized_query,
                 document_ids=processed.document_ids,
                 top_k=branch_top_k,
+                sheet_name=sheet_name,
             )
             completed_branches.append("dense")
         except Exception as exc:
@@ -154,6 +156,7 @@ class HybridRetrievalService:
                 query=processed.normalized_query,
                 document_ids=processed.document_ids,
                 top_k=branch_top_k,
+                sheet_name=sheet_name,
             )
             completed_branches.append("sparse")
         except Exception as exc:

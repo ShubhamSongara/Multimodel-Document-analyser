@@ -1,4 +1,4 @@
-"""Strategy 4: Excel sheet and row-group-aware chunking."""
+"""Strategy 4: Excel sheet and row-group-aware chunking with sheet summaries."""
 
 from typing import ClassVar
 
@@ -9,12 +9,12 @@ from app.chunking.strategies._utils import resolve_token_counter
 
 
 class ExcelSheetChunkingStrategy(BaseChunkingStrategy):
-    """Chunks each XLSX worksheet independently by row groups with sheet context."""
+    """Chunks each XLSX worksheet independently with sheet summary and row groups."""
 
     strategy_type: ClassVar[ChunkStrategyType] = ChunkStrategyType.EXCEL_SHEET
 
     def chunk(self, chunking_input: ChunkingInput) -> list[GeneratedChunk]:
-        """Generate row-group chunks per worksheet without mixing sheets."""
+        """Generate worksheet summary + row-group chunks per sheet without mixing sheets."""
         if not chunking_input.tables:
             return []
 
@@ -22,12 +22,40 @@ class ExcelSheetChunkingStrategy(BaseChunkingStrategy):
         cfg = chunking_input.config
         chunks: list[GeneratedChunk] = []
 
+        summary_by_sheet = {
+            seg.location.sheet_name: seg
+            for seg in chunking_input.segments
+            if seg.segment_type == "sheet_summary"
+            and seg.text.strip()
+            and seg.location is not None
+            and seg.location.sheet_name
+        }
+
         for table in chunking_input.tables:
             sheet_name = (
                 table.location.sheet_name
                 if table.location and table.location.sheet_name
                 else table.caption or "Sheet"
             )
+            summary_seg = summary_by_sheet.get(sheet_name)
+            if summary_seg is not None:
+                summary_text = summary_seg.text.strip()
+                chunks.append(
+                    GeneratedChunk(
+                        chunk_index=len(chunks),
+                        content=summary_text,
+                        strategy=self.strategy_type,
+                        estimated_token_count=counter.count_tokens(summary_text),
+                        token_count_is_exact=counter.is_exact,
+                        source_locations=(
+                            [summary_seg.location.model_copy(deep=True)]
+                            if summary_seg.location
+                            else []
+                        ),
+                        context={"sheet_name": sheet_name, "is_sheet_summary": True},
+                    )
+                )
+
             prefix = f"Worksheet: {sheet_name}"
             sheet_chunks = chunk_single_table(
                 table,

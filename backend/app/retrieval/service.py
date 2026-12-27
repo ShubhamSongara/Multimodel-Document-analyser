@@ -71,6 +71,7 @@ class DenseRetrievalService:
         query: str,
         document_ids: list[uuid.UUID] | None = None,
         top_k: int | None = None,
+        sheet_name: str | None = None,
     ) -> DenseRetrievalResponse:
         """Validate ownership/eligibility, embed query, and retrieve ranked chunks."""
         cleaned_query = query.strip()
@@ -146,6 +147,7 @@ class DenseRetrievalService:
             workspace_id=workspace.id,
             user_id=user_id,
             document_ids=deduped_doc_ids or None,
+            sheet_name=sheet_name,
         )
         raw_hits = self._vector_store.query_similar(
             query_embedding=query_embedding,

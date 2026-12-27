@@ -11,6 +11,11 @@ from app.dependencies.auth import get_current_user
 from app.embeddings.service import GeminiEmbeddingService
 from app.models.user import User
 from app.retrieval.bm25_manager import get_bm25_index_manager
+from app.retrieval.cross_modal_schemas import (
+    CrossModalRetrievalRequest,
+    CrossModalRetrievalResponse,
+)
+from app.retrieval.cross_modal_service import CrossModalRetrievalService
 from app.retrieval.hybrid_service import HybridRetrievalService
 from app.retrieval.query_processor import QueryProcessor
 from app.retrieval.rrf import ReciprocalRankFuser
@@ -118,6 +123,19 @@ def retrieve_sparse_chunks(
     )
 
 
+def get_cross_modal_retrieval_service(
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> CrossModalRetrievalService:
+    """Construct CrossModalRetrievalService reusing HybridRetrievalService."""
+    hybrid_service = get_hybrid_retrieval_service(db=db, settings=settings)
+    return CrossModalRetrievalService(
+        db,
+        hybrid_service=hybrid_service,
+        settings=settings,
+    )
+
+
 @router.post(
     "/{workspace_id}/retrieve/hybrid",
     response_model=HybridRetrievalResponse,
@@ -138,4 +156,28 @@ def retrieve_hybrid_chunks(
         document_ids=payload.document_ids,
         top_k=payload.top_k,
         allow_partial=payload.allow_partial,
+    )
+
+
+@router.post(
+    "/{workspace_id}/retrieve/cross-modal",
+    response_model=CrossModalRetrievalResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Cross-modal multi-source retrieval across documents and formats",
+)
+def retrieve_cross_modal_chunks(
+    workspace_id: uuid.UUID,
+    payload: CrossModalRetrievalRequest,
+    current_user: User = Depends(get_current_user),
+    service: CrossModalRetrievalService = Depends(get_cross_modal_retrieval_service),
+) -> CrossModalRetrievalResponse:
+    """Plan and orchestrate retrieval across multiple documents and modalities."""
+    return service.retrieve(
+        user_id=current_user.id,
+        workspace_id=workspace_id,
+        query=payload.query,
+        document_ids=payload.document_ids,
+        top_k=payload.top_k,
+        allow_partial=payload.allow_partial,
+        sheet_name=payload.sheet_name,
     )

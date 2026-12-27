@@ -122,6 +122,7 @@ class BM25Index:
         *,
         top_k: int,
         document_ids: set[uuid.UUID] | None = None,
+        sheet_name: str | None = None,
     ) -> list[BM25SearchHit]:
         """Score matching chunks using Okapi BM25 and return top-k hits."""
         if top_k < 1:
@@ -147,6 +148,8 @@ class BM25Index:
             for doc_idx in posting_list:
                 entry = self._entries[doc_idx]
                 if document_ids is not None and entry.document_id not in document_ids:
+                    continue
+                if sheet_name is not None and entry.sheet_name != sheet_name:
                     continue
                 tf = self._term_freqs[doc_idx][term]
                 dl = self._doc_lengths[doc_idx]

@@ -28,6 +28,7 @@ def build_grounded_user_prompt(
     evidence_items: list[EvidenceItem],
     allow_general_knowledge: bool,
     conversation_context: str | None = None,
+    cross_modal_context: str | None = None,
 ) -> str:
     """Build the structured user prompt containing evidence blocks and policy."""
     gk_policy = (
@@ -62,9 +63,17 @@ def build_grounded_user_prompt(
             f"<conversation_history>\n{conversation_context.strip()}\n</conversation_history>\n\n"
         )
 
+    cross_modal_section = ""
+    if cross_modal_context and cross_modal_context.strip():
+        cross_modal_section = (
+            "CROSS_MODAL_SYNTHESIS_GUIDANCE:\n"
+            f"{cross_modal_context.strip()}\n\n"
+        )
+
     return (
         f"PROMPT_VERSION: {PROMPT_TEMPLATE_VERSION}\n"
         f"GROUNDING_POLICY: {gk_policy}\n\n"
+        f"{cross_modal_section}"
         f"{history_section}"
         f"USER_QUESTION:\n{question}\n\n"
         f"RETRIEVED_EVIDENCE:\n{joined_evidence}\n"

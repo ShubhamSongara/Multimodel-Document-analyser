@@ -23,6 +23,7 @@ from app.generation.schemas import (
 )
 from app.generation.verifier import AnswerVerificationService
 from app.repositories.chat_repository import ChatRepository
+from app.retrieval.cross_modal_service import CrossModalRetrievalService
 from app.retrieval.hybrid_service import HybridRetrievalService
 
 logger = get_logger(__name__)
@@ -57,6 +58,7 @@ class RAGAnswerPipeline:
         *,
         hybrid_retrieval: HybridRetrievalService,
         llm_service: GeminiGenerationService,
+        cross_modal_retrieval: CrossModalRetrievalService | None = None,
         context_manager: ContextBudgetManager | None = None,
         verifier: AnswerVerificationService | None = None,
         settings: Settings | None = None,
@@ -64,6 +66,11 @@ class RAGAnswerPipeline:
         self._db = db
         self._settings = settings or get_settings()
         self._hybrid = hybrid_retrieval
+        self._cross_modal = cross_modal_retrieval or CrossModalRetrievalService(
+            db,
+            hybrid_service=hybrid_retrieval,
+            settings=self._settings,
+        )
         self._llm = llm_service
         self._context = context_manager or ContextBudgetManager()
         self._verifier = verifier or AnswerVerificationService(db)
@@ -102,26 +109,34 @@ class RAGAnswerPipeline:
             if target_chat is None:
                 raise ResourceNotFoundError("Chat not found in this workspace.")
 
-        # 1. Execute Phase 7 hybrid retrieval (enforces workspace & document ownership)
+        # 1. Execute Stage 10.4 cross-modal retrieval (reuses Phase 7 hybrid retrieval)
         retrieval_query = (
             retrieval_query_override.strip()
             if retrieval_query_override and retrieval_query_override.strip()
             else question
         )
-        retrieval_resp = self._hybrid.retrieve(
+        retrieval_resp = self._cross_modal.retrieve(
             user_id=user_id,
             workspace_id=workspace_id,
             query=retrieval_query,
             document_ids=document_ids,
             top_k=top_k,
+            conversation_context=conversation_context,
         )
 
         retrieval_meta = {
             "top_k": retrieval_resp.top_k,
             "total_retrieved": retrieval_resp.total_results,
-            "rrf_k": retrieval_resp.rrf_k,
+            "rrf_k": self._settings.RRF_K,
             "is_partial": retrieval_resp.is_partial,
-            "completed_branches": retrieval_resp.completed_branches,
+            "cross_modal": {
+                "operation": retrieval_resp.plan.operation.value,
+                "is_multi_source": retrieval_resp.plan.is_multi_source,
+                "requested_sources": retrieval_resp.requested_sources,
+                "covered_sources": retrieval_resp.covered_sources,
+                "missing_sources": retrieval_resp.missing_sources,
+                "failed_sources": retrieval_resp.failed_sources,
+            },
         }
 
         # 2. Short-circuit without calling Gemini if retrieval returned 0 chunks
@@ -175,11 +190,33 @@ class RAGAnswerPipeline:
             )
 
         # 4. Build prompt & invoke Gemini LLM generation service
+        cross_modal_lines: list[str] = []
+        if retrieval_resp.plan.is_multi_source:
+            cross_modal_lines.append(
+                f"Operation: {retrieval_resp.plan.operation.value}. "
+                "Synthesize across all covered sources and cite each contributing "
+                "source explicitly."
+            )
+            if retrieval_resp.covered_sources:
+                cross_modal_lines.append(
+                    f"Covered sources: {', '.join(retrieval_resp.covered_sources)}."
+                )
+            if retrieval_resp.missing_sources:
+                cross_modal_lines.append(
+                    "Missing sources (no evidence retrieved; do NOT fabricate values for them): "
+                    f"{', '.join(retrieval_resp.missing_sources)}."
+                )
+            if retrieval_resp.failed_sources:
+                cross_modal_lines.append(
+                    "Failed sources (retrieval error; report partial availability honestly): "
+                    f"{', '.join(retrieval_resp.failed_sources)}."
+                )
         user_prompt = build_grounded_user_prompt(
             question=question.strip(),
             evidence_items=prepared.supplied_evidence,
             allow_general_knowledge=use_general_knowledge,
             conversation_context=conversation_context,
+            cross_modal_context="\n".join(cross_modal_lines) if cross_modal_lines else None,
         )
         llm_result = self._llm.generate(
             system_instruction=GROUNDED_SYSTEM_INSTRUCTION,

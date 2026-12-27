@@ -54,6 +54,7 @@ class SparseRetrievalService:
         query: str,
         document_ids: list[uuid.UUID] | None = None,
         top_k: int | None = None,
+        sheet_name: str | None = None,
     ) -> SparseRetrievalResponse:
         """Validate ownership/eligibility, tokenize query, and rank chunks via BM25."""
         cleaned_query = query.strip()
@@ -124,6 +125,7 @@ class SparseRetrievalService:
             cleaned_query,
             top_k=effective_top_k,
             document_ids=scoped_doc_ids,
+            sheet_name=sheet_name.strip() if sheet_name and sheet_name.strip() else None,
         )
 
         results: list[SparseRetrievedChunkItem] = []

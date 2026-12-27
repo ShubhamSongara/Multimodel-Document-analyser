@@ -5,7 +5,10 @@ import uuid
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
-from app.api.routes.retrieval import get_hybrid_retrieval_service
+from app.api.routes.retrieval import (
+    get_cross_modal_retrieval_service,
+    get_hybrid_retrieval_service,
+)
 from app.core.config import Settings, get_settings
 from app.database.dependencies import get_db
 from app.dependencies.auth import get_current_user
@@ -23,10 +26,12 @@ def get_rag_pipeline(
 ) -> RAGAnswerPipeline:
     """Construct RAGAnswerPipeline using existing retrieval, DB, and Gemini dependencies."""
     hybrid_retrieval = get_hybrid_retrieval_service(db=db, settings=settings)
+    cross_modal_retrieval = get_cross_modal_retrieval_service(db=db, settings=settings)
     llm_service = GeminiGenerationService(settings=settings)
     return RAGAnswerPipeline(
         db,
         hybrid_retrieval=hybrid_retrieval,
+        cross_modal_retrieval=cross_modal_retrieval,
         llm_service=llm_service,
         settings=settings,
     )
