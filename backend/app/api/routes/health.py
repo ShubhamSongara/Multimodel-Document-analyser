@@ -5,9 +5,11 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
 from app.database.dependencies import get_db_engine
 from app.database.session import check_database_connection
+from app.workers.redis_health import check_redis_connection
 
 logger = get_logger(__name__)
 
@@ -40,8 +42,9 @@ async def health_check() -> dict[str, str]:
 )
 async def readiness_check(
     engine: Engine = Depends(get_db_engine),
+    settings: Settings = Depends(get_settings),
 ) -> JSONResponse:
-    """Verify PostgreSQL connectivity using the managed SQLAlchemy engine."""
+    """Verify PostgreSQL and Redis connectivity using managed clients."""
     try:
         check_database_connection(engine)
     except (SQLAlchemyError, OSError) as exc:
@@ -50,7 +53,18 @@ async def readiness_check(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content={
                 "status": "unavailable",
-                "checks": {"database": "unavailable"},
+                "checks": {"database": "unavailable", "redis": "unknown"},
+            },
+        )
+
+    redis_ok, _ = check_redis_connection(settings)
+    redis_status = "ok" if redis_ok else "unavailable"
+    if not redis_ok and settings.REDIS_HEALTHCHECK_REQUIRED:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "status": "unavailable",
+                "checks": {"database": "ok", "redis": redis_status},
             },
         )
 
@@ -58,6 +72,6 @@ async def readiness_check(
         status_code=status.HTTP_200_OK,
         content={
             "status": "ready",
-            "checks": {"database": "ok"},
+            "checks": {"database": "ok", "redis": redis_status},
         },
     )

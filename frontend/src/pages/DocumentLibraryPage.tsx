@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useWorkspaces } from '@/context/WorkspaceContext'
 import { useWorkspaceDocuments } from '@/hooks/useWorkspaceDocuments'
-import { deleteDocument } from '@/services/documentService'
+import { deleteDocument, reprocessDocument } from '@/services/documentService'
 import type { ApiError } from '@/types/api'
 import type { DocumentItem } from '@/types/document'
 
@@ -32,8 +32,25 @@ export function DocumentLibraryPage() {
 
   const [pendingDelete, setPendingDelete] = useState<DocumentItem | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [reprocessingId, setReprocessingId] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState<ApiError | null>(null)
   const [deleteSuccess, setDeleteSuccess] = useState<string | null>(null)
+
+  async function handleReprocess(target: DocumentItem) {
+    if (reprocessingId) return
+    setReprocessingId(target.id)
+    setDeleteError(null)
+    setDeleteSuccess(null)
+    try {
+      await reprocessDocument(target.id)
+      setDeleteSuccess(`Queued reprocessing for "${target.original_filename}".`)
+      refreshDocuments()
+    } catch (err) {
+      setDeleteError(err as ApiError)
+    } finally {
+      setReprocessingId(null)
+    }
+  }
 
   async function handleConfirmDelete() {
     if (!pendingDelete || isDeleting) return
@@ -181,6 +198,8 @@ export function DocumentLibraryPage() {
                   key={doc.id}
                   document={doc}
                   isDeleting={isDeleting && pendingDelete?.id === doc.id}
+                  isReprocessing={reprocessingId === doc.id}
+                  onReprocess={(target) => void handleReprocess(target)}
                   onDelete={(target) => {
                     setDeleteError(null)
                     setDeleteSuccess(null)

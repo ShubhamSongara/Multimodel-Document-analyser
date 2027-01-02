@@ -154,6 +154,31 @@ class Settings(BaseSettings):
     CHUNKING_CSV_ROW_GROUP_SIZE: int = Field(default=25, ge=1, le=500)
     CHUNKING_CHARS_PER_TOKEN: float = Field(default=4.0, gt=0.5, le=10.0)
 
+    # Phase 11 — Excel and CSV Analytical Engine
+    ANALYTICS_MAX_FILE_SIZE_BYTES: int = Field(default=26214400, ge=1024, le=104857600)
+    ANALYTICS_MAX_ROWS_LOADED: int = Field(default=100000, ge=10, le=1000000)
+    ANALYTICS_MAX_COLUMNS: int = Field(default=200, ge=1, le=2000)
+    ANALYTICS_MAX_PROCESSING_SECONDS: float = Field(default=15.0, gt=0.5, le=120.0)
+    ANALYTICS_MAX_GROUP_COMBINATIONS: int = Field(default=1000, ge=1, le=50000)
+    ANALYTICS_MAX_OUTPUT_ROWS: int = Field(default=200, ge=1, le=5000)
+    ANALYTICS_MAX_CHART_POINTS: int = Field(default=50, ge=2, le=500)
+    ANALYTICS_MAX_SOURCE_ROWS_PER_RESULT: int = Field(default=50, ge=1, le=500)
+
+    # Phase 12 — Redis, Celery & Background Document Processing
+    REDIS_URL: str = "redis://localhost:6379/0"
+    REDIS_CONNECT_TIMEOUT_SECONDS: float = Field(default=3.0, gt=0.1, le=30.0)
+    REDIS_HEALTHCHECK_REQUIRED: bool = False
+    CELERY_BROKER_URL: str = "redis://localhost:6379/0"
+    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/0"
+    CELERY_TASK_ALWAYS_EAGER: bool = False
+    CELERY_AUTO_DISPATCH_ON_UPLOAD: bool = True
+    CELERY_WORKER_CONCURRENCY: int = Field(default=2, ge=1, le=32)
+    CELERY_TASK_SOFT_TIME_LIMIT_SECONDS: int = Field(default=300, ge=30, le=3600)
+    CELERY_TASK_TIME_LIMIT_SECONDS: int = Field(default=360, ge=60, le=7200)
+    PROCESSING_MAX_ATTEMPTS: int = Field(default=4, ge=1, le=20)
+    PROCESSING_RETRY_BASE_SECONDS: float = Field(default=5.0, gt=0.5, le=300.0)
+    PROCESSING_LEASE_SECONDS: int = Field(default=420, ge=30, le=7200)
+
     @field_validator("API_V1_PREFIX")
     @classmethod
     def validate_api_prefix(cls, value: str) -> str:

@@ -5,6 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
+from app.api.routes.analytics import get_analytical_service
 from app.api.routes.rag import get_rag_pipeline
 from app.core.config import Settings, get_settings
 from app.database.dependencies import get_db
@@ -30,7 +31,7 @@ def get_chat_service(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ChatService:
-    """Construct ChatService with RAGAnswerPipeline and ConversationContextService."""
+    """Construct ChatService with RAG, Context, and Phase 11 Analytical services."""
     rag_pipeline = get_rag_pipeline(db=db, settings=settings)
     llm_service = GeminiGenerationService(settings=settings)
     context_service = ConversationContextService(
@@ -38,10 +39,12 @@ def get_chat_service(
         llm_service=llm_service,
         settings=settings,
     )
+    analytical_service = get_analytical_service(db=db, settings=settings)
     return ChatService(
         db,
         rag_pipeline=rag_pipeline,
         context_service=context_service,
+        analytical_service=analytical_service,
         settings=settings,
     )
 

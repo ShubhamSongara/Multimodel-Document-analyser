@@ -9,6 +9,7 @@ from app.core.config import Settings, get_settings
 from app.database.dependencies import get_db
 from app.dependencies.auth import get_current_active_user
 from app.models.user import User
+from app.repositories.processing_job_repository import ProcessingJobRepository
 from app.schemas.document import DocumentResponse
 from app.schemas.error import ErrorEnvelope
 from app.schemas.workspace import WorkspaceCreate, WorkspaceResponse, WorkspaceUpdate
@@ -121,21 +122,43 @@ async def delete_workspace(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+def _serialize_document_with_job(doc, job) -> DocumentResponse:
+    base = DocumentResponse.model_validate(doc)
+    if job is None:
+        return base
+    return base.model_copy(
+        update={
+            "processing_status": job.status,
+            "processing_stage": job.current_stage,
+            "progress_percentage": job.progress_percentage,
+            "processing_error": job.safe_error_message,
+            "active_job_id": job.id,
+        }
+    )
+
+
 @router.get(
     "/{workspace_id}/documents",
     response_model=list[DocumentResponse],
     status_code=status.HTTP_200_OK,
-    summary="List document metadata in a workspace",
+    summary="List documents in a workspace",
     responses=_ITEM_RESPONSES,
 )
-async def list_workspace_documents(
+def list_workspace_documents(
     workspace_id: uuid.UUID,
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ) -> list[DocumentResponse]:
     """Return document metadata records belonging to an owned workspace."""
     documents = WorkspaceService(db).list_workspace_documents(workspace_id, current_user.id)
-    return [DocumentResponse.model_validate(doc) for doc in documents]
+    latest_jobs = ProcessingJobRepository(db).list_latest_by_document_ids(
+        document_ids=[d.id for d in documents],
+        user_id=current_user.id,
+    )
+    return [
+        _serialize_document_with_job(doc, latest_jobs.get(doc.id))
+        for doc in documents
+    ]
 
 
 @router.post(
@@ -172,4 +195,8 @@ async def upload_workspace_document(
         user_id=current_user.id,
         upload_file=file,
     )
-    return DocumentResponse.model_validate(document)
+    latest_job = ProcessingJobRepository(db).get_latest_by_document_and_user(
+        document_id=document.id,
+        user_id=current_user.id,
+    )
+    return _serialize_document_with_job(document, latest_job)

@@ -4,6 +4,9 @@ import uuid
 
 from sqlalchemy.orm import Session
 
+from app.analytics.exceptions import AnalyticsExecutionError, AnalyticsValidationError
+from app.analytics.schemas import QueryRouteType
+from app.analytics.service import AnalyticalService
 from app.core.config import Settings, get_settings
 from app.core.exceptions import ResourceNotFoundError, RetrievalValidationError
 from app.core.logging import get_logger
@@ -97,6 +100,7 @@ class ChatService:
         *,
         rag_pipeline: RAGAnswerPipeline | None = None,
         context_service: ConversationContextService | None = None,
+        analytical_service: AnalyticalService | None = None,
         settings: Settings | None = None,
     ) -> None:
         self._db = db
@@ -106,6 +110,7 @@ class ChatService:
         self._documents = DocumentRepository(db)
         self._rag = rag_pipeline
         self._context = context_service
+        self._analytics = analytical_service
 
     def _validate_workspace_and_docs(
         self,
@@ -329,7 +334,154 @@ class ChatService:
             exclude_message_id=user_msg.id,
         )
 
-        # Execute Phase 7 + Phase 8 RAG pipeline (do not persist duplicate messages inside RAG)
+        # Phase 11: Classify & route between DOCUMENT_QUERY, DATA_ANALYSIS_QUERY, MIXED, AMBIGUOUS
+        route = QueryRouteType.DOCUMENT_QUERY
+        analytics_meta: dict | None = None
+        chart_spec_meta: dict | None = None
+        analytics_answer_block: str | None = None
+        analytics_warnings: list[str] = []
+
+        if self._analytics is not None:
+            classification = self._analytics.classify_query(
+                user_id=user_id,
+                workspace_id=chat.workspace_id,
+                question=cleaned,
+                document_ids=effective_docs,
+            )
+            route = classification.route
+
+            if route == QueryRouteType.AMBIGUOUS_QUERY:
+                clarification = (
+                    classification.clarification_prompt
+                    or "Please specify which spreadsheet or sheet you want to analyze."
+                )
+                assistant_msg = self._chats.add_message(
+                    chat_id=chat.id,
+                    user_id=user_id,
+                    role="assistant",
+                    content=clarification,
+                    message_metadata={
+                        "sequence": next_seq + 1,
+                        "answer_status": AnswerStatus.INSUFFICIENT_EVIDENCE.value,
+                        "citations": [],
+                        "claim_verification": [],
+                        "document_ids": [str(d) for d in effective_docs]
+                        if effective_docs
+                        else None,
+                        "warnings": [clarification],
+                        "analytics_route": route.value,
+                        "context_turns_used": ctx.recent_message_count,
+                        "context_summary_used": ctx.used_summary,
+                    },
+                )
+                self._chats.touch_chat(chat)
+                self._db.commit()
+                self._db.refresh(assistant_msg)
+                self._db.refresh(chat)
+                return SendMessageResponse(
+                    chat=_chat_to_response(chat),
+                    user_message=_message_to_response(user_msg),
+                    assistant_message=_message_to_response(assistant_msg),
+                )
+
+            if route in {QueryRouteType.DATA_ANALYSIS_QUERY, QueryRouteType.MIXED_QUERY}:
+                target_doc = (
+                    classification.target_document_ids[0]
+                    if classification.target_document_ids
+                    else None
+                )
+                try:
+                    ana_resp = self._analytics.run_query(
+                        user_id=user_id,
+                        workspace_id=chat.workspace_id,
+                        question=cleaned,
+                        document_id=target_doc,
+                        sheet_name=classification.target_sheet_name,
+                        include_chart=True,
+                    )
+                    if ana_resp.result is not None:
+                        res = ana_resp.result
+                        analytics_answer_block = res.answer_text
+                        analytics_meta = {
+                            "route": route.value,
+                            "document_id": str(res.document_id),
+                            "file_name": res.file_name,
+                            "sheet_name": res.sheet_name,
+                            "columns": res.columns,
+                            "rows": res.rows,
+                            "total_output_rows": res.total_output_rows,
+                            "truncated": res.truncated,
+                            "explanation": res.explanation.model_dump(mode="json"),
+                            "source_references": res.source_references.model_dump(mode="json"),
+                        }
+                        if res.chart_spec is not None:
+                            chart_spec_meta = res.chart_spec.model_dump(mode="json")
+                    analytics_warnings.extend(ana_resp.warnings)
+                except (AnalyticsValidationError, AnalyticsExecutionError) as exc:
+                    analytics_warnings.append(f"Analytical execution note: {exc.message}")
+                    if route == QueryRouteType.DATA_ANALYSIS_QUERY:
+                        assistant_msg = self._chats.add_message(
+                            chat_id=chat.id,
+                            user_id=user_id,
+                            role="assistant",
+                            content=exc.message,
+                            message_metadata={
+                                "sequence": next_seq + 1,
+                                "answer_status": AnswerStatus.INSUFFICIENT_EVIDENCE.value,
+                                "citations": [],
+                                "claim_verification": [],
+                                "document_ids": [str(d) for d in effective_docs]
+                                if effective_docs
+                                else None,
+                                "warnings": analytics_warnings,
+                                "analytics_route": route.value,
+                                "context_turns_used": ctx.recent_message_count,
+                                "context_summary_used": ctx.used_summary,
+                            },
+                        )
+                        self._chats.touch_chat(chat)
+                        self._db.commit()
+                        self._db.refresh(assistant_msg)
+                        self._db.refresh(chat)
+                        return SendMessageResponse(
+                            chat=_chat_to_response(chat),
+                            user_message=_message_to_response(user_msg),
+                            assistant_message=_message_to_response(assistant_msg),
+                        )
+
+        if route == QueryRouteType.DATA_ANALYSIS_QUERY and analytics_answer_block is not None:
+            msg_meta: dict = {
+                "sequence": next_seq + 1,
+                "answer_status": AnswerStatus.SUPPORTED.value,
+                "citations": [],
+                "claim_verification": [],
+                "document_ids": [str(d) for d in effective_docs] if effective_docs else None,
+                "warnings": analytics_warnings,
+                "analytics_route": route.value,
+                "analytics": analytics_meta,
+                "context_turns_used": ctx.recent_message_count,
+                "context_summary_used": ctx.used_summary,
+            }
+            if chart_spec_meta is not None:
+                msg_meta["chart_spec"] = chart_spec_meta
+            assistant_msg = self._chats.add_message(
+                chat_id=chat.id,
+                user_id=user_id,
+                role="assistant",
+                content=analytics_answer_block,
+                message_metadata=msg_meta,
+            )
+            self._chats.touch_chat(chat)
+            self._db.commit()
+            self._db.refresh(assistant_msg)
+            self._db.refresh(chat)
+            return SendMessageResponse(
+                chat=_chat_to_response(chat),
+                user_message=_message_to_response(user_msg),
+                assistant_message=_message_to_response(assistant_msg),
+            )
+
+        # Execute Phase 7 + Phase 8 RAG pipeline (for DOCUMENT_QUERY and MIXED_QUERY)
         rag_resp = self._rag.answer_question(
             user_id=user_id,
             workspace_id=chat.workspace_id,
@@ -342,25 +494,36 @@ class ChatService:
             retrieval_query_override=ctx.retrieval_query,
         )
 
+        final_content = rag_resp.answer
+        if route == QueryRouteType.MIXED_QUERY and analytics_answer_block:
+            final_content = f"{analytics_answer_block}\n\nDocument Evidence:\n{rag_resp.answer}"
+
+        rag_meta: dict = {
+            "sequence": next_seq + 1,
+            "answer_status": rag_resp.answer_status.value,
+            "citations": [c.model_dump(mode="json") for c in rag_resp.citations],
+            "claim_verification": [
+                cv.model_dump(mode="json") for cv in rag_resp.claim_verification
+            ],
+            "document_ids": [str(d) for d in effective_docs] if effective_docs else None,
+            "warnings": list(dict.fromkeys([*rag_resp.warnings, *analytics_warnings])),
+            "retrieval_metadata": rag_resp.retrieval_metadata,
+            "model_metadata": rag_resp.model_metadata,
+            "analytics_route": route.value,
+            "context_turns_used": ctx.recent_message_count,
+            "context_summary_used": ctx.used_summary,
+        }
+        if analytics_meta is not None:
+            rag_meta["analytics"] = analytics_meta
+        if chart_spec_meta is not None:
+            rag_meta["chart_spec"] = chart_spec_meta
+
         assistant_msg = self._chats.add_message(
             chat_id=chat.id,
             user_id=user_id,
             role="assistant",
-            content=rag_resp.answer,
-            message_metadata={
-                "sequence": next_seq + 1,
-                "answer_status": rag_resp.answer_status.value,
-                "citations": [c.model_dump(mode="json") for c in rag_resp.citations],
-                "claim_verification": [
-                    cv.model_dump(mode="json") for cv in rag_resp.claim_verification
-                ],
-                "document_ids": [str(d) for d in effective_docs] if effective_docs else None,
-                "warnings": rag_resp.warnings,
-                "retrieval_metadata": rag_resp.retrieval_metadata,
-                "model_metadata": rag_resp.model_metadata,
-                "context_turns_used": ctx.recent_message_count,
-                "context_summary_used": ctx.used_summary,
-            },
+            content=final_content,
+            message_metadata=rag_meta,
         )
         self._chats.touch_chat(chat)
         self._context.maybe_update_summary(chat=chat)

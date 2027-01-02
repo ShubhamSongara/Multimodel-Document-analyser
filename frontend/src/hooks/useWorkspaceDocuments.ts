@@ -60,5 +60,25 @@ export function useWorkspaceDocuments(
     return () => controller.abort()
   }, [workspaceId, version])
 
+  // Poll every 3s while any document has an active non-terminal processing state.
+  useEffect(() => {
+    if (!workspaceId) return
+    const hasActive = documents.some(
+      (doc) =>
+        doc.status === 'UPLOADED' ||
+        doc.status === 'VALIDATING' ||
+        doc.status === 'PENDING_PROCESSING' ||
+        doc.status === 'PROCESSING' ||
+        doc.processing_status === 'RETRYING',
+    )
+    if (!hasActive) return
+
+    const timer = window.setInterval(() => {
+      setVersion((prev) => prev + 1)
+    }, 3000)
+
+    return () => window.clearInterval(timer)
+  }, [workspaceId, documents])
+
   return { documents, isLoading, error, refresh }
 }

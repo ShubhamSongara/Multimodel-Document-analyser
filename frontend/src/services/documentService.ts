@@ -1,5 +1,5 @@
 import { apiClient, normalizeApiError } from '@/services/apiClient'
-import type { DocumentItem } from '@/types/document'
+import type { DocumentItem, ReprocessDocumentResponse } from '@/types/document'
 
 /**
  * Fetch document metadata records for a workspace.
@@ -66,6 +66,21 @@ export async function uploadWorkspaceDocument(
 export async function deleteDocument(documentId: string): Promise<void> {
   try {
     await apiClient.delete(`/api/v1/documents/${documentId}`)
+  } catch (error) {
+    throw normalizeApiError(error)
+  }
+}
+
+/**
+ * Queue a new background processing/reprocessing job for an owned document.
+ * Backend contract: `POST /api/v1/documents/{document_id}/reprocess`.
+ */
+export async function reprocessDocument(documentId: string): Promise<ReprocessDocumentResponse> {
+  try {
+    const response = await apiClient.post<ReprocessDocumentResponse>(
+      `/api/v1/documents/${documentId}/reprocess`,
+    )
+    return response.data
   } catch (error) {
     throw normalizeApiError(error)
   }

@@ -78,6 +78,60 @@ export interface SendMessageResponse {
   assistant_message: MessageItem
 }
 
+export interface SourceRowRef {
+  document_id: string
+  file_name: string
+  sheet_name: string | null
+  row_numbers: number[]
+  total_matching_rows: number
+  truncated: boolean
+  note?: string | null
+}
+
+export interface CalculationExplanation {
+  question: string
+  document_id: string
+  file_name: string
+  sheet_name: string | null
+  operation: string
+  columns_used: string[]
+  filters_applied: string[]
+  grouping: string[]
+  aggregations: string[]
+  missing_value_handling: string
+  records_considered: number
+  records_excluded: number
+  summary_text: string
+}
+
+export interface ChartSpecification {
+  chart_type: 'bar' | 'line' | 'pie' | 'scatter'
+  title: string
+  x_axis_field: string
+  x_axis_label: string
+  y_axis_field: string
+  y_axis_label: string
+  series: Array<{ key: string; label: string }>
+  labels: string[]
+  data: Array<Record<string, unknown>>
+  source_file: string
+  sheet_name: string | null
+  source_references?: SourceRowRef | null
+}
+
+export interface AnalyticsMetadata {
+  route: string
+  document_id: string
+  file_name: string
+  sheet_name: string | null
+  columns: string[]
+  rows: Array<Record<string, unknown>>
+  total_output_rows: number
+  truncated: boolean
+  explanation: CalculationExplanation
+  source_references: SourceRowRef
+}
+
 export interface DocumentSourcePreview {
   document_id: string
   document_name: string

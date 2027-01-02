@@ -20,7 +20,7 @@ def test_alembic_ini_has_no_hardcoded_credentials() -> None:
     assert not cfg.get_main_option("sqlalchemy.url")
 
     script_dir = ScriptDirectory.from_config(cfg)
-    assert script_dir.get_current_head() == "b3c9e8d21a4f"
+    assert script_dir.get_current_head() == "a1b2c3d4e5f6"
 
 
 def test_alembic_upgrade_and_revision_tracking(
@@ -48,7 +48,7 @@ def test_alembic_upgrade_and_revision_tracking(
     try:
         with engine.connect() as conn:
             version = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-            assert version == "b3c9e8d21a4f"
+            assert version == "a1b2c3d4e5f6"
             tables = {
                 row[0]
                 for row in conn.execute(

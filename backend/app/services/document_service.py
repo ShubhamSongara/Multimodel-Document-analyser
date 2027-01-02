@@ -14,6 +14,7 @@ from app.models.document import Document
 from app.repositories.document_repository import DocumentRepository
 from app.repositories.workspace_repository import WorkspaceRepository
 from app.services.file_validation_service import FileValidationService
+from app.services.processing_job_service import ProcessingJobService
 from app.services.storage_service import StorageService
 from app.vector_store.client import ChromaClientManager
 from app.vector_store.service import ChromaVectorStoreService
@@ -73,12 +74,19 @@ class DocumentService:
                 checksum=validated.checksum_sha256,
                 status=status,
             )
+            job_service = ProcessingJobService(self._db, settings=self._settings)
+            job = job_service.stage_ingest_job(document=document)
             self._db.commit()
             self._db.refresh(document)
+            self._db.refresh(job)
         except SQLAlchemyError:
             self._db.rollback()
             self._storage.delete_stored_file_quietly(stored.storage_key)
             raise
+
+        # Dispatch asynchronously via outbox after PostgreSQL commit
+        job_service.dispatch_job(job)
+        self._db.refresh(document)
 
         logger.info(
             "Uploaded document id=%s workspace_id=%s user_id=%s status=%s",

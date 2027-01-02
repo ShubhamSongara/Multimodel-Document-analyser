@@ -1,4 +1,4 @@
-import { FileText, Trash2 } from 'lucide-react'
+import { FileText, RotateCcw, Trash2 } from 'lucide-react'
 
 import { DocumentStatusBadge } from '@/components/documents/DocumentStatusBadge'
 import { Button } from '@/components/ui/button'
@@ -18,11 +18,26 @@ function formatDate(isoString: string): string {
 interface DocumentRowProps {
   document: DocumentItem
   onDelete?: (document: DocumentItem) => void
+  onReprocess?: (document: DocumentItem) => void
   isDeleting?: boolean
+  isReprocessing?: boolean
 }
 
-export function DocumentRow({ document, onDelete, isDeleting = false }: DocumentRowProps) {
+export function DocumentRow({
+  document,
+  onDelete,
+  onReprocess,
+  isDeleting = false,
+  isReprocessing = false,
+}: DocumentRowProps) {
   const ext = document.file_extension?.trim().toUpperCase() || 'FILE'
+  const progress = document.progress_percentage ?? null
+  const stage = document.processing_stage
+  const isProcessing =
+    document.status === 'PROCESSING' || document.processing_status === 'RETRYING'
+  const canReprocess =
+    Boolean(onReprocess) &&
+    (document.status === 'FAILED' || document.status === 'COMPLETED')
 
   return (
     <article className="flex flex-col justify-between gap-3 rounded-lg border bg-card p-4 transition-colors hover:bg-muted/20 sm:flex-row sm:items-center">
@@ -41,16 +56,51 @@ export function DocumentRow({ document, onDelete, isDeleting = false }: Document
             <span>{formatBytes(document.file_size_bytes)}</span>
             <span>Added {formatDate(document.created_at)}</span>
           </div>
+          {isProcessing && progress !== null ? (
+            <div className="space-y-1 pt-1">
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                <span>{stage ? stage.toLowerCase().replaceAll('_', ' ') : 'processing'}</span>
+                <span>{progress}%</span>
+              </div>
+              <div className="h-1.5 w-48 overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full bg-primary transition-all"
+                  style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
+                />
+              </div>
+            </div>
+          ) : null}
           {document.status === 'FAILED' ? (
             <p className="text-xs text-red-600">
-              Document processing failed. Review file format or delete and re-upload.
+              {document.processing_error ||
+                'Document processing failed. Review file format or retry processing.'}
             </p>
           ) : null}
         </div>
       </div>
 
       <div className="flex shrink-0 items-center justify-end gap-2">
-        <DocumentStatusBadge status={document.status} />
+        <DocumentStatusBadge
+          status={document.status}
+          processingStatus={document.processing_status}
+        />
+        {canReprocess && onReprocess ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onReprocess(document)}
+            disabled={isReprocessing || isDeleting}
+            aria-label={
+              document.status === 'FAILED'
+                ? `Retry ${document.original_filename}`
+                : `Reprocess ${document.original_filename}`
+            }
+          >
+            <RotateCcw className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+            {document.status === 'FAILED' ? 'Retry' : 'Reprocess'}
+          </Button>
+        ) : null}
         {onDelete ? (
           <Button
             type="button"

@@ -1,6 +1,7 @@
 """Document deletion and authorized source preview API routes."""
 
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import select
@@ -14,12 +15,14 @@ from app.models.document_chunk import DocumentChunk
 from app.models.user import User
 from app.repositories.document_repository import DocumentRepository
 from app.schemas.chat import DocumentSourcePreviewResponse
+from app.schemas.document import DocumentStatusDetailResponse, ReprocessDocumentResponse
 from app.schemas.error import ErrorEnvelope
 from app.services.document_service import DocumentService
+from app.services.processing_job_service import ProcessingJobService
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
-_DELETE_RESPONSES = {
+_DELETE_RESPONSES: dict[int | str, dict[str, Any]] = {
     status.HTTP_401_UNAUTHORIZED: {
         "model": ErrorEnvelope,
         "description": "Authentication required or access token invalid/expired.",
@@ -131,4 +134,65 @@ def preview_document_source(
             "available for inline preview yet."
         ),
         preview_kind="metadata_only",
+    )
+
+
+@router.get(
+    "/{document_id}/status",
+    response_model=DocumentStatusDetailResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get document processing job stage and progress",
+)
+def get_document_processing_status(
+    document_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> DocumentStatusDetailResponse:
+    """Return persisted document status and latest background job progress."""
+    doc, job = ProcessingJobService(db, settings=settings).get_document_status(
+        document_id=document_id,
+        user_id=current_user.id,
+    )
+    return DocumentStatusDetailResponse(
+        document_id=doc.id,
+        status=doc.status,
+        job_id=job.id if job else None,
+        job_type=job.job_type if job else None,
+        processing_status=job.status if job else None,
+        current_stage=job.current_stage if job else None,
+        progress_percentage=job.progress_percentage if job else 0,
+        attempt_count=job.attempt_count if job else 0,
+        max_attempts=job.max_attempts if job else 0,
+        dispatch_status=job.dispatch_status if job else None,
+        last_error_code=job.last_error_code if job else None,
+        safe_error_message=job.safe_error_message if job else None,
+        updated_at=job.updated_at if job else doc.updated_at,
+    )
+
+
+@router.post(
+    "/{document_id}/reprocess",
+    response_model=ReprocessDocumentResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Queue document reprocessing",
+)
+def reprocess_document(
+    document_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ReprocessDocumentResponse:
+    """Queue a new background processing job for an owned document."""
+    doc, job = ProcessingJobService(db, settings=settings).reprocess_document(
+        document_id=document_id,
+        user_id=current_user.id,
+    )
+    return ReprocessDocumentResponse(
+        document_id=doc.id,
+        job_id=job.id,
+        status=doc.status,
+        processing_status=job.status,
+        current_stage=job.current_stage,
+        message="Document reprocessing queued.",
     )

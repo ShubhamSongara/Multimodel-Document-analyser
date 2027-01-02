@@ -1,8 +1,14 @@
 import { AlertTriangle, Bot, User as UserIcon } from 'lucide-react'
 
+import { AnalyticalChartCard } from '@/components/chat/AnalyticalChartCard'
 import { CitationCard } from '@/components/chat/CitationCard'
 import { Badge } from '@/components/ui/badge'
-import type { CitationItem, MessageItem } from '@/types/chat'
+import type {
+  AnalyticsMetadata,
+  ChartSpecification,
+  CitationItem,
+  MessageItem,
+} from '@/types/chat'
 import { cn } from '@/utils/cn'
 
 interface ChatMessageBubbleProps {
@@ -94,6 +100,13 @@ export function ChatMessageBubble({ message, onOpenPreview }: ChatMessageBubbleP
         ) : null}
 
         <div className="space-y-1">{renderSafeFormattedText(message.content)}</div>
+
+        {!isUser && (message.metadata?.analytics || message.metadata?.chart_spec) ? (
+          <AnalyticalChartCard
+            analytics={message.metadata.analytics as AnalyticsMetadata | undefined}
+            chartSpec={message.metadata.chart_spec as ChartSpecification | undefined}
+          />
+        ) : null}
 
         {!isUser && message.citations.length > 0 ? (
           <div className="space-y-2 border-t pt-2.5">

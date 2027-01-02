@@ -29,6 +29,11 @@ const STATUS_MAP: Record<string, StatusConfig> = {
     variant: 'default',
     icon: Loader2,
   },
+  RETRYING: {
+    label: 'Retrying',
+    variant: 'outline',
+    icon: Loader2,
+  },
   COMPLETED: {
     label: 'Completed',
     variant: 'success',
@@ -43,11 +48,15 @@ const STATUS_MAP: Record<string, StatusConfig> = {
 
 interface DocumentStatusBadgeProps {
   status: string
+  processingStatus?: string | null
 }
 
-export function DocumentStatusBadge({ status }: DocumentStatusBadgeProps) {
-  const normalized = status?.trim().toUpperCase() || ''
-  const config = STATUS_MAP[normalized]
+export function DocumentStatusBadge({ status, processingStatus }: DocumentStatusBadgeProps) {
+  const effective =
+    processingStatus?.trim().toUpperCase() === 'RETRYING'
+      ? 'RETRYING'
+      : status?.trim().toUpperCase() || ''
+  const config = STATUS_MAP[effective]
 
   if (!config) {
     return (
@@ -59,7 +68,8 @@ export function DocumentStatusBadge({ status }: DocumentStatusBadgeProps) {
   }
 
   const Icon = config.icon
-  const isAnimated = normalized === 'PROCESSING' || normalized === 'VALIDATING'
+  const isAnimated =
+    effective === 'PROCESSING' || effective === 'VALIDATING' || effective === 'RETRYING'
 
   return (
     <Badge variant={config.variant} className="gap-1">
